@@ -6123,9 +6123,9 @@
       "</nav>" +
       '<header class="app-admin-header app-admin-header-welcome-only">' +
       '  <div class="app-admin-header-main">' +
-      '    <p class="app-welcome-line">Welcome, <strong>' +
-      escapeHtml(welcomeName) +
-      "</strong></p>" +
+      '    <p class="app-welcome-line">' +
+      (welcomeName ? "Welcome, <strong>" + escapeHtml(welcomeName) + "</strong>" : "Welcome") +
+      "</p>" +
       '    <p class="app-welcome-tagline">Where Focus Becomes Power!</p>' +
       "  </div>" +
       "</header>" +
@@ -15146,16 +15146,28 @@
     return "";
   }
 
+  function homeFirstName(raw) {
+    var trimmed = String(raw || "").trim();
+    if (!trimmed) return "";
+    var token = trimmed.split(/\s+/)[0] || "";
+    if (!token || token.toLowerCase() === "user") return "";
+    return token;
+  }
+
+  function refreshWelcomeLine() {
+    var el = document.querySelector(".app-welcome-line");
+    if (!el) return;
+    var name = resolvedWelcomeNickname("");
+    el.innerHTML = name ? "Welcome, <strong>" + escapeHtml(name) + "</strong>" : "Welcome";
+  }
+
   function resolvedWelcomeNickname(email) {
-    var n = resolveDisplayNameForScript("");
-    if (n) return n;
-    var e = (email || "").trim();
-    var at = e.indexOf("@");
-    if (at > 0) {
-      var local = e.slice(0, at).trim();
-      if (local) return local;
-    }
-    return e || "there";
+    var starter = "";
+    try { starter = localStorage.getItem("focusshiftNewUserStarterFirstName") || ""; } catch (_e) {}
+    var profile = "";
+    if (currentUserProfile && currentUserProfile.firstName) profile = currentUserProfile.firstName;
+    else if (currentUser && currentUser.displayName) profile = currentUser.displayName;
+    return homeFirstName(starter) || homeFirstName(profile) || "";
   }
 
   function firstClarifyingQuestionLine(content) {
@@ -16899,6 +16911,7 @@
       skip.addEventListener("click", function () {
         newUserStarter.active = false;
         try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
+        refreshWelcomeLine();
         renderNewUserStarter(displayName);
       });
     }
@@ -16922,6 +16935,7 @@
         var input = document.getElementById("starter-first-name");
         newUserStarter.firstName = String((input && input.value) || "").trim();
         if (!newUserStarter.firstName) return;
+        try { localStorage.setItem("focusshiftNewUserStarterFirstName", newUserStarter.firstName.split(/\s+/)[0]); } catch (_e) {}
         runNewUserStarterGeneration(displayName);
       });
     }
@@ -16940,6 +16954,7 @@
         newUserStarter.generating = false;
         newUserStarter.active = false;
         try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
+        refreshWelcomeLine();
         var sample = freeHomeSamples()[0];
         if (sample) togglePlayScriptAudio(premadeToScript(sample));
         renderNewUserStarter(displayName);
@@ -18521,6 +18536,7 @@
         newUserStarter.generating = false;
         newUserStarter.active = false;
         try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
+        refreshWelcomeLine();
         renderNewUserStarter("");
       }
     } else if (error) {
