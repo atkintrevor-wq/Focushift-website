@@ -15765,7 +15765,11 @@
           "success"
         );
         setHomeFlowStep("landing", ctx.displayName || "");
-        if (scriptWorkBackgrounded) {
+        if (newUserStarter.generating) {
+          newUserStarter.status = "Making your audio…";
+          renderNewUserStarter(ctx.displayName || "");
+          generateAudioForScript(entry, { skipHashCheck: true });
+        } else if (scriptWorkBackgrounded) {
           pendingReadyWork = { kind: "script", scriptId: entry.id };
           scriptWorkBackgrounded = false;
           scriptWorkInFlight = false;
@@ -16127,7 +16131,7 @@
     var html = '<div class="home-quick-start">' +
       '<p class="app-muted" style="margin:0 0 0.35rem;">' + escapeHtml(cat.name) + "</p>" +
       '<p class="app-muted" style="margin:0 0 0.75rem;font-size:0.85rem;">' +
-      escapeHtml(String(index + 1) + " of " + screens.length) + "</p>";
+      escapeHtml(quickStartStepLabel(index + 1)) + "</p>";
     if (screen === "intention") {
       html += '<p style="margin:0 0 0.75rem;font-weight:600;">' + escapeHtml(chips.titles.intention) + "</p>" +
         choiceButton("moment", "A specific moment", quickStartIntention === "moment") +
@@ -16345,7 +16349,10 @@
     var set = QuickStartChips.blockSet(cat.id, selectedListenMode);
     var cap = selectionCap();
     var html = '<div class="home-quick-start">' +
-      '<p class="app-muted" style="margin:0 0 0.35rem;">' + escapeHtml(cat.name) + "</p>";
+      '<p class="app-muted" style="margin:0 0 0.35rem;">' + escapeHtml(cat.name) + "</p>" +
+      '<p class="app-muted" style="margin:0 0 0.75rem;font-size:0.85rem;">' +
+      escapeHtml(quickStartStepLabel(blockPart === "work" ? 4 : blockPart === "feel" ? 5 : 6 + feelingLineIndex)) +
+      "</p>";
     if (blockPart === "scene") {
       var lineIndex = selectedFeelings.length ? Math.min(feelingLineIndex, selectedFeelings.length - 1) : 0;
       feelingLineIndex = lineIndex;
@@ -16419,7 +16426,7 @@
     var pageKey = choosingFeelings ? "feel" : "work";
     var title = choosingFeelings ? "How do you want to feel?" : set.work;
     var detail = choosingFeelings
-      ? "Select every feeling you want in this listen."
+      ? (cap === 1 ? "Free plan: pick 1 feeling." : "Pick up to " + cap + " feelings.")
       : "Pick one";
     var draft = choosingFeelings ? feelingDraft : partDraft;
     var ready = chosen.length > 0 || String(draft || "").trim();
@@ -16730,6 +16737,265 @@
     }
   }
 
+  var newUserStarter = {
+    active: false,
+    step: 1,
+    categoryId: "",
+    tone: "",
+    firstName: "",
+    generating: false,
+    status: "",
+    error: "",
+  };
+  var firstPersonalAutoPlayed = false;
+
+  function isNewUserDemo() {
+    try {
+      return /(?:\?|&)demo=newuser(?:&|$)/.test(String(location.search || ""));
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function quickStartTotalSteps() {
+    var feelings = selectedFeelings.length || 1;
+    return 3 + 2 + feelings + 1;
+  }
+
+  function quickStartStepLabel(step) {
+    return "Step " + step + " of " + quickStartTotalSteps();
+  }
+
+  function feelingListenEnergy(feelings, categoryId) {
+    if (categoryId === "sleep-rest") return "Relaxed";
+    var first = String((feelings && feelings[0]) || "").toLowerCase();
+    if (!first) return listenEnergyFromTone(defaultToneForCategory(categoryId));
+    var relaxed = ["calm", "quiet", "steady", "soft", "ease", "peace", "relax", "unhurried", "warm", "safe", "heavy", "slow", "gentle", "kind", "open"];
+    var upbeat = ["sharp", "ready", "strong", "locked", "free", "sure", "confident", "energ", "bold", "proud"];
+    if (relaxed.some(function (n) { return first.indexOf(n) !== -1; })) return "Relaxed";
+    if (upbeat.some(function (n) { return first.indexOf(n) !== -1; })) return "Upbeat";
+    return listenEnergyFromTone(defaultToneForCategory(categoryId));
+  }
+
+  function freeHomeSamples() {
+    var cats = (typeof PREMADE_LIBRARY_CATEGORY_ORDER !== "undefined" && PREMADE_LIBRARY_CATEGORY_ORDER) || [];
+    var rows = [];
+    var pool = filterPremadesByCatalogAccess(currentPremade).filter(function (p) {
+      return String(p.accessTier || "").toLowerCase() === "free" && p.audioURL;
+    });
+    cats.forEach(function (cat) {
+      if (rows.length >= 8) return;
+      var match = pool.find(function (p) {
+        return p.categoryID === cat.id || p.categoryId === cat.id;
+      });
+      if (match) rows.push(match);
+    });
+    if (!rows.length) rows = pool.slice(0, 8);
+    return rows;
+  }
+
+  function homeSampleRowHtml() {
+    var samples = freeHomeSamples();
+    if (!samples.length && isNewUserDemo()) {
+      samples = [
+        { id: "demo-1", title: "One Focused Step", audioURL: "../audio/sample.mp3" },
+        { id: "demo-2", title: "The Day Is Done", audioURL: "../audio/sample.mp3" },
+      ];
+    }
+    if (!samples.length) return "";
+    return (
+      '<div class="app-card app-glass-card" id="home-sample-row" style="margin:0;padding:0.95rem 0.9rem;">' +
+      '<strong style="font-size:1rem;">Play a sample now</strong>' +
+      '<p class="app-muted" style="margin:0.25rem 0 0.65rem;">Free listens. Tap one to hear it.</p>' +
+      '<div style="display:flex;gap:0.5rem;overflow-x:auto;">' +
+      samples
+        .map(function (p) {
+          return (
+            '<button type="button" class="app-btn app-btn-secondary" data-home-sample="' +
+            escapeHtml(p.id) +
+            '" style="min-width:8.5rem;text-align:left;">▶ ' +
+            escapeHtml(p.title || "Sample") +
+            "</button>"
+          );
+        })
+        .join("") +
+      "</div></div>"
+    );
+  }
+
+  function bindHomeSampleRow() {
+    document.querySelectorAll("[data-home-sample]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-home-sample");
+        var premade = (currentPremade || []).find(function (x) { return x.id === id; }) || freeHomeSamples().find(function (x) { return x.id === id; });
+        if (!premade && isNewUserDemo()) {
+          premade = { id: id, title: btn.textContent.replace("▶ ", ""), audioURL: "../images/logo.png" };
+        }
+        if (!premade) return;
+        togglePlayScriptAudio(premadeToScript(premade));
+      });
+    });
+  }
+
+  function starterOverlayHtml() {
+    if (!newUserStarter.active) return "";
+    var body = "";
+    if (newUserStarter.generating) {
+      body =
+        "<p>" + escapeHtml(newUserStarter.status || "Making your first audio…") + "</p>" +
+        '<p class="app-muted">You can play a free sample while you wait.</p>' +
+        homeSampleRowHtml() +
+        (newUserStarter.error ? '<p style="color:#b91c1c;">' + escapeHtml(newUserStarter.error) + "</p>" : "");
+    } else if (newUserStarter.step === 1) {
+      body =
+        '<p class="app-muted">Step 1 of 3</p><p style="font-weight:600;">What\'s your goal?</p>' +
+        surveyCategories
+          .map(function (c) {
+            return '<button type="button" class="app-btn app-btn-secondary" data-starter-goal="' + escapeHtml(c.id) + '" style="margin:0.25rem;">' + escapeHtml(c.name) + "</button>";
+          })
+          .join("");
+    } else if (newUserStarter.step === 2) {
+      body =
+        '<p class="app-muted">Step 2 of 3</p><p style="font-weight:600;">How should it sound?</p>' +
+        '<button type="button" class="app-btn app-btn-secondary" data-starter-tone="Calm">Calm</button> ' +
+        '<button type="button" class="app-btn app-btn-secondary" data-starter-tone="Upbeat">Upbeat</button>';
+    } else {
+      body =
+        '<p class="app-muted">Step 3 of 3</p><p style="font-weight:600;">What\'s your first name?</p>' +
+        '<input id="starter-first-name" type="text" value="' + escapeHtml(newUserStarter.firstName) + '" style="width:100%;padding:0.55rem;border-radius:12px;" />' +
+        '<button type="button" class="app-btn app-btn-primary" id="starter-submit" style="margin-top:0.75rem;width:100%;">Make my audio</button>';
+    }
+    return (
+      '<div id="new-user-starter" style="position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:40;padding:1rem;">' +
+      '<div class="app-card" style="max-width:28rem;width:100%;padding:1.1rem;">' +
+      '<div style="display:flex;justify-content:space-between;gap:0.5rem;"><strong>First listen</strong>' +
+      (newUserStarter.generating ? "" : '<button type="button" class="app-btn app-btn-ghost" id="starter-skip">Skip</button>') +
+      "</div>" +
+      body +
+      "</div></div>"
+    );
+  }
+
+  function maybeStartNewUserStarter(displayName) {
+    if (newUserStarter.active || newUserStarter.generating) return;
+    if ((currentScripts || []).length) return;
+    try {
+      if (localStorage.getItem("focusshiftNewUserStarterDone") === "1") return;
+    } catch (_e) {}
+    newUserStarter.active = true;
+    newUserStarter.step = 1;
+    newUserStarter.firstName = String(displayName || "").split(" ")[0] || "";
+    renderNewUserStarter(displayName);
+  }
+
+  function renderNewUserStarter(displayName) {
+    var existing = document.getElementById("new-user-starter");
+    if (existing) existing.remove();
+    if (!newUserStarter.active) return;
+    document.body.insertAdjacentHTML("beforeend", starterOverlayHtml());
+    bindHomeSampleRow();
+    var skip = document.getElementById("starter-skip");
+    if (skip) {
+      skip.addEventListener("click", function () {
+        newUserStarter.active = false;
+        try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
+        renderNewUserStarter(displayName);
+      });
+    }
+    document.querySelectorAll("[data-starter-goal]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        newUserStarter.categoryId = btn.getAttribute("data-starter-goal") || "";
+        newUserStarter.step = 2;
+        renderNewUserStarter(displayName);
+      });
+    });
+    document.querySelectorAll("[data-starter-tone]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        newUserStarter.tone = btn.getAttribute("data-starter-tone") || "Calm";
+        newUserStarter.step = 3;
+        renderNewUserStarter(displayName);
+      });
+    });
+    var submit = document.getElementById("starter-submit");
+    if (submit) {
+      submit.addEventListener("click", function () {
+        var input = document.getElementById("starter-first-name");
+        newUserStarter.firstName = String((input && input.value) || "").trim();
+        if (!newUserStarter.firstName) return;
+        runNewUserStarterGeneration(displayName);
+      });
+    }
+  }
+
+  function runNewUserStarterGeneration(displayName) {
+    newUserStarter.generating = true;
+    newUserStarter.status = "Writing your script…";
+    renderNewUserStarter(displayName);
+    if (isNewUserDemo() || !currentUser) {
+      setTimeout(function () {
+        newUserStarter.status = "Making your audio…";
+        renderNewUserStarter(displayName);
+      }, 900);
+      setTimeout(function () {
+        newUserStarter.generating = false;
+        newUserStarter.active = false;
+        try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
+        var sample = freeHomeSamples()[0];
+        if (sample) togglePlayScriptAudio(premadeToScript(sample));
+        renderNewUserStarter(displayName);
+        showAppBanner("Your audio is ready", "Playing your first listen.", "success", { duration: 4000 });
+      }, 2200);
+      return;
+    }
+    var cat = surveyCategories.find(function (c) { return c.id === newUserStarter.categoryId; }) || surveyCategories[0];
+    activeCategoryId = cat.id;
+    selectedCreatePath = "quickStart";
+    quickStartIntention = "repeat";
+    selectedListenMode = cat.id === "sleep-rest" || cat.id === "health-fitness" ? "in-the-moment" : "getting-ready";
+    var feelingList = QuickStartChips.feelings(cat.id);
+    var feeling = newUserStarter.tone === "Calm"
+      ? (feelingList.find(function (f) { return feelingListenEnergy([f], cat.id) === "Relaxed"; }) || feelingList[0])
+      : (feelingList.find(function (f) { return feelingListenEnergy([f], cat.id) === "Upbeat"; }) || feelingList[0]);
+    var work = (QuickStartChips.blockSet(cat.id, selectedListenMode).workChips || [])[0] || cat.name;
+    var line = (QuickStartChips.associationChips(cat.id, feeling, selectedListenMode) || [])[0] || "I can take the next step.";
+    selectedParts = [work];
+    selectedFeelings = [feeling];
+    feelingResponses = {};
+    feelingResponses[feeling] = line;
+    var tone = primaryToneForListenEnergy(newUserStarter.tone === "Upbeat" ? "Upbeat" : "Relaxed", cat.id);
+    finalizeScriptGeneration({
+      displayName: newUserStarter.firstName,
+      cat: cat,
+      q1: work,
+      q2: feeling,
+      intakeObstacle: "",
+      intakeContext: line,
+      intakeFeeling: feeling,
+      tone: tone,
+      length: "Short",
+      perspective: "First person",
+      useNameInScript: true,
+      listenMode: selectedListenMode,
+      clarifyingAnswers: {},
+      personalFlat: {},
+    });
+    newUserStarter.status = "Making your audio…";
+    renderNewUserStarter(displayName);
+  }
+
+  function autoPlayFirstPersonalIfReady(script) {
+    if (!script || !script.audioURL || firstPersonalAutoPlayed) return;
+    if ((currentScripts || []).filter(function (s) { return !s.isPremade; }).length > 1) return;
+    firstPersonalAutoPlayed = true;
+    if (document.hidden) {
+      pendingReadyWork = { kind: "audio", scriptId: script.id };
+      updateBackgroundAudioBadge();
+      showAppBanner("Your audio is ready", "Tap Play to hear your first listen.", "success", { duration: 8000 });
+      return;
+    }
+    togglePlayScriptAudio(script);
+  }
+
   function renderHomeFlow(displayName) {
     var el = document.getElementById("home-flow");
     if (!el) return;
@@ -16744,6 +17010,7 @@
       var listenSub = escapeHtml(listenTodaySubtitleWeb(ls));
       el.innerHTML =
         '<div style="display:flex;flex-direction:column;gap:0.65rem;">' +
+        homeSampleRowHtml() +
         firstCreateHearHomeCardHtml() +
         '  <div class="app-card app-glass-card" style="margin:0;padding:0.95rem 0.9rem;">' +
         '    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">' +
@@ -16787,6 +17054,8 @@
         buildHomeDashboardCardHtml(ls) +
         "</div>";
       bindFirstCreateHearHomeCard(displayName);
+      bindHomeSampleRow();
+      maybeStartNewUserStarter(displayName);
       var startBtn = document.getElementById("home-start-create");
       if (startBtn) {
         startBtn.addEventListener("click", function () {
@@ -17120,10 +17389,15 @@
       : questionsForListenMode(cat.id, selectedListenMode);
     var ph0 = repeatFull ? "One idea per line" : surveyAnswerPlaceholder(cat.id, 0, selectedListenMode);
     var ph1 = repeatFull ? "Steady, calm, clear" : surveyAnswerPlaceholder(cat.id, 1, selectedListenMode);
-    var defaultTone = defaultToneForCategory(cat.id);
+    var defaultFeel = isQuickStartPath()
+      ? feelingListenEnergy(selectedFeelings, cat.id)
+      : listenEnergyFromTone(defaultToneForCategory(cat.id));
+    var defaultTone = primaryToneForListenEnergy(defaultFeel, cat.id);
     var mediaRec = recommendedMediaForCategory(cat.id, defaultTone);
-    var defaultFeel = listenEnergyFromTone(defaultTone);
     var styleFields =
+      (isQuickStartPath()
+        ? '  <p class="app-muted" style="margin:0 0 0.55rem;font-size:0.85rem;">' + escapeHtml(quickStartStepLabel(quickStartTotalSteps())) + "</p>"
+        : "") +
       '  <p class="gen-field-label" style="margin-top:0.2rem;">Feel</p>' +
       '  <p class="app-muted" style="margin:0 0 0.45rem;font-size:0.82rem;">How the script should sound. You’ll pick a voice and hear mixes after it writes.</p>' +
       '  <div class="gen-pill-row" role="radiogroup" aria-label="Script feel">' +
@@ -18241,6 +18515,14 @@
     if (success) {
       pendingReadyWork = { kind: "audio", scriptId: script.id };
       showAppBanner("Audio Generated", "Your audio was generated and saved.", "success", { duration: 4500 });
+      var ready = (currentScripts || []).find(function (s) { return s.id === script.id; }) || script;
+      autoPlayFirstPersonalIfReady(ready);
+      if (newUserStarter.generating) {
+        newUserStarter.generating = false;
+        newUserStarter.active = false;
+        try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
+        renderNewUserStarter("");
+      }
     } else if (error) {
       var msg = (error && error.message) || "Audio generation failed.";
       reportClientError(msg, "audio_generation", { script_id: script.id });
@@ -24132,7 +24414,17 @@
 
   hydrateAllOfflineAudio();
 
+  if (isNewUserDemo()) {
+    currentUser = { uid: "demo-new-user", email: "demo@example.com", displayName: "Alex" };
+    currentScripts = [];
+    currentPremade = [];
+    renderAdminShell("demo@example.com", "Alex");
+    activeAdminTab = "home";
+    renderHomeFlow("Alex");
+  }
+
   auth.onAuthStateChanged(function (user) {
+    if (isNewUserDemo()) return;
     currentUser = user || null;
     if (!user) {
       if (hadSignedInUser) clearOfflineAudioDownloads();
