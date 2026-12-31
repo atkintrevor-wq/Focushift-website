@@ -73,6 +73,8 @@
   var listenMatchSheetOpen = false;
   var listenMixVoiceAudio = null;
   var listenMixBedAudio = null;
+  /** Matches the rendered mix background level (BG_VOLUME 0.30). */
+  var LISTEN_MATCH_BG_VOLUME = 0.3;
   var listenMixKey = "";
   var listenMixTimerId = null;
   /** 1s timer for bottom generation overlay (App Library premade only). */
@@ -3013,7 +3015,7 @@
         if (listenMixTimerId) clearTimeout(listenMixTimerId);
         listenMixTimerId = setTimeout(function () {
           if (listenMixKey !== key || listenMixBedAudio !== bedAudio) return;
-          bedAudio.volume = 0.4;
+          bedAudio.volume = LISTEN_MATCH_BG_VOLUME;
           startVoice();
         }, 2000);
         refreshListenMatchPlayingState();
