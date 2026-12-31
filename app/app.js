@@ -3225,12 +3225,57 @@
   }
 
   function redirectLogin() {
-    var next = window.location.pathname + (window.location.search || "") + (window.location.hash || "");
-    if (!next || next === "/login" || next.indexOf("/login") === 0) {
-      window.location.href = "/login/";
-      return;
+    renderListenFirstWelcome();
+  }
+
+  function listenFirstDeviceId() {
+    var key = "fsAnonymousDeviceId";
+    try {
+      var existing = localStorage.getItem(key);
+      if (existing) return existing;
+      var created = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
+      localStorage.setItem(key, created);
+      return created;
+    } catch (_e) {
+      return "web";
     }
-    window.location.href = "/login/?next=" + encodeURIComponent(next);
+  }
+
+  function logFunnel(name, params) {
+    try {
+      if (typeof firebase !== "undefined" && firebase.analytics) {
+        firebase.analytics().logEvent(name, params || {});
+      }
+    } catch (_e) {}
+  }
+
+  function renderListenFirstWelcome() {
+    logFunnel("welcome_view");
+    root.innerHTML =
+      '<div class="app-shell" style="max-width:28rem;margin:3rem auto;padding:1.5rem;text-align:center;">' +
+      "<h1>Focus Shift</h1>" +
+      '<p class="app-muted">Hear a sample, or make one short listen, before you create an account.</p>' +
+      '<button type="button" class="app-btn app-btn-primary" id="listen-first-try">Try it free</button> ' +
+      '<button type="button" class="app-btn" id="listen-first-signin">Sign in</button>' +
+      '<p class="app-muted" id="listen-first-error"></p>' +
+      "</div>";
+    var tryBtn = document.getElementById("listen-first-try");
+    var signBtn = document.getElementById("listen-first-signin");
+    if (tryBtn) {
+      tryBtn.addEventListener("click", function () {
+        logFunnel("try_free_tap");
+        auth.signInAnonymously().catch(function (err) {
+          var el = document.getElementById("listen-first-error");
+          if (el) el.textContent = (err && err.message) || "Could not start a free listen.";
+        });
+      });
+    }
+    if (signBtn) {
+      signBtn.addEventListener("click", function () {
+        var next = window.location.pathname + (window.location.search || "") + (window.location.hash || "");
+        window.location.href = "/login/?next=" + encodeURIComponent(next || "/app/");
+      });
+    }
   }
 
   function configReady(cfg) {
@@ -12713,6 +12758,12 @@
       fillMissingNames: !!fillMissingNames,
     });
     payload.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+    payload.authType = user.isAnonymous
+      ? "anonymous"
+      : ((user.providerData && user.providerData[0] && user.providerData[0].providerId) || "password");
+    if (!existing || !existing.createdAt) {
+      payload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+    }
     var commit = function () {
       return db.collection("users").doc(user.uid).set(payload, { merge: true });
     };
@@ -15324,6 +15375,7 @@
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer " + token,
+          "X-FocuShift-Device": listenFirstDeviceId(),
         },
         body: JSON.stringify(payload),
       }).then(function (resp) {
@@ -15472,6 +15524,7 @@
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer " + token,
+          "X-FocuShift-Device": listenFirstDeviceId(),
         },
         body: JSON.stringify(payload),
       }).then(function (resp) {

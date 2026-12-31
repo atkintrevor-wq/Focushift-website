@@ -462,6 +462,15 @@
       holdRedirectFor(function () {
         return applyAuthPersistence()
           .then(function () {
+            var current = auth.currentUser;
+            if (current && current.isAnonymous) {
+              return current.linkWithPopup(provider).catch(function (err) {
+                if (err && (err.code === "auth/credential-already-in-use" || err.code === "auth/email-already-in-use")) {
+                  return auth.signInWithPopup(provider);
+                }
+                throw err;
+              });
+            }
             return auth.signInWithPopup(provider);
           })
           .then(finishAuthSuccess);
@@ -528,7 +537,12 @@
       withAuthBusy(
         holdRedirectFor(function () {
           return applyAuthPersistence().then(function () {
-            return auth.createUserWithEmailAndPassword(email, password).then(function (cred) {
+            var current = auth.currentUser;
+            var createOrLink =
+              current && current.isAnonymous
+                ? current.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, password))
+                : auth.createUserWithEmailAndPassword(email, password);
+            return createOrLink.then(function (cred) {
               var displayName = fn + " " + ln;
               persistRememberPreferences(email);
               return cred.user.updateProfile({ displayName: displayName }).then(function () {
@@ -549,7 +563,19 @@
       withAuthBusy(
         holdRedirectFor(function () {
           return applyAuthPersistence().then(function () {
-            return auth.signInWithEmailAndPassword(email, password).then(function (cred) {
+            var current = auth.currentUser;
+            var signOrLink =
+              current && current.isAnonymous
+                ? current
+                    .linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, password))
+                    .catch(function (err) {
+                      if (err && err.code === "auth/credential-already-in-use") {
+                        return auth.signInWithEmailAndPassword(email, password);
+                      }
+                      throw err;
+                    })
+                : auth.signInWithEmailAndPassword(email, password);
+            return signOrLink.then(function (cred) {
               persistRememberPreferences((cred.user && cred.user.email) || email);
               return syncUserProfile(cred.user);
             });
