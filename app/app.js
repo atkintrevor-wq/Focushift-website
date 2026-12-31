@@ -19833,6 +19833,7 @@
     // Until usage loads, do not offer another Free create (prevents cross-device double-dip UI).
     if (!freeUsageReady) return false;
     var usage = (accountInsightsSnapshot && accountInsightsSnapshot.usage) || {};
+    if (usageDocInt(usage, "trackCreditsRemaining") > 0) return true;
     var allowance = freeSecondTasteUnlockedWeb(usage) ? 2 : 1;
     return usageDocInt(usage, "scriptsThisMonth") < allowance;
   }
@@ -20213,7 +20214,46 @@
     showAppBanner("Paid feature", detail || "This feature requires Starter or Creator.", "info", {
       duration: 7000,
     });
-    openAccountModal();
+    showTrackPackPaywall();
+  }
+
+  function considerTrackPackPaywallAfterFirstListen(scriptId) {
+    if (!scriptId || isWebPaidTierForAI()) return;
+    var script = (currentScripts || []).find(function (s) { return s && s.id === scriptId; });
+    if (!script || script.isPremade) return;
+    try {
+      if (localStorage.getItem("focusshiftFirstListenPaywallShown") === "1") return;
+      localStorage.setItem("focusshiftFirstListenPaywallShown", "1");
+    } catch (_e) {}
+    showTrackPackPaywall();
+  }
+
+  function showTrackPackPaywall() {
+    if (document.getElementById("track-pack-paywall")) return;
+    var html =
+      '<div id="track-pack-paywall" style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem;">' +
+      '<div class="app-card" style="max-width:26rem;width:100%;padding:1.1rem;">' +
+      "<strong>Keep creating</strong>" +
+      '<p>3 tracks for $9.99, or start Starter yearly with a 7-day free trial.</p>' +
+      '<button type="button" class="app-btn" id="track-pack-3">Buy 3 tracks · $9.99</button> ' +
+      '<button type="button" class="app-btn" id="track-pack-starter">Starter yearly · 7-day trial</button> ' +
+      '<p style="margin-top:0.6rem;"><button type="button" class="app-btn app-btn-ghost" id="track-pack-10">10 more tracks · $24.99</button></p>' +
+      '<button type="button" class="app-btn app-btn-ghost" id="track-pack-more">See other plans</button> ' +
+      '<button type="button" class="app-btn app-btn-ghost" id="track-pack-close">Not now</button>' +
+      "</div></div>";
+    document.body.insertAdjacentHTML("beforeend", html);
+    document.getElementById("track-pack-3").onclick = function () { postStripeTrackPackCheckout("pack3"); };
+    document.getElementById("track-pack-10").onclick = function () { postStripeTrackPackCheckout("pack10"); };
+    document.getElementById("track-pack-starter").onclick = function () { postStripeCheckoutTier("starter", "year"); };
+    document.getElementById("track-pack-more").onclick = function () {
+      var el = document.getElementById("track-pack-paywall");
+      if (el) el.remove();
+      openAccountModal();
+    };
+    document.getElementById("track-pack-close").onclick = function () {
+      var el = document.getElementById("track-pack-paywall");
+      if (el) el.remove();
+    };
   }
 
   function requireWebPaidTier(detail) {
@@ -21811,6 +21851,7 @@
     activeAudio.addEventListener("loadedmetadata", updateMiniPlayer);
     activeAudio.addEventListener("ended", function () {
       considerFeltLikeMePrompt(activeAudioScriptId, activeAudioTitle);
+      considerTrackPackPaywallAfterFirstListen(activeAudioScriptId);
       if (typeof onEnded === "function") {
         onEnded();
       } else {
@@ -22060,6 +22101,27 @@
       })
       .catch(function (err) {
         setAccountMessage(err.message || "Could not start checkout.", "error");
+      });
+  }
+
+  function postStripeTrackPackCheckout(packId) {
+    if (!currentUser) return;
+    if (guardWebBetaStripeCheckout()) return;
+    setAccountMessage("Opening Stripe checkout for a track pack…", "");
+    currentUser
+      .getIdToken(true)
+      .then(function (token) {
+        return backendRequest("/stripe/create-track-pack-checkout-session", token, { packId: packId });
+      })
+      .then(function (json) {
+        if (json && json.ok && json.url) {
+          window.location.assign(json.url);
+          return;
+        }
+        throw new Error((json && json.error) || "Checkout failed");
+      })
+      .catch(function (err) {
+        setAccountMessage(err.message || "Could not start track pack checkout.", "error");
       });
   }
 
