@@ -3251,6 +3251,7 @@
 
   function renderListenFirstWelcome() {
     logFunnel("welcome_view");
+    listenFirstHoldWelcome = true;
     root.innerHTML =
       '<div class="app-shell" style="max-width:28rem;margin:3rem auto;padding:1.5rem;text-align:center;">' +
       "<h1>Focus Shift</h1>" +
@@ -3259,11 +3260,22 @@
       '<button type="button" class="app-btn" id="listen-first-signin">Sign in</button>' +
       '<p class="app-muted" id="listen-first-error"></p>' +
       "</div>";
+    if (!auth.currentUser) {
+      auth.signInAnonymously().catch(function (err) {
+        var el = document.getElementById("listen-first-error");
+        if (el) el.textContent = (err && err.message) || "Could not start a free listen.";
+      });
+    }
     var tryBtn = document.getElementById("listen-first-try");
     var signBtn = document.getElementById("listen-first-signin");
     if (tryBtn) {
       tryBtn.addEventListener("click", function () {
         logFunnel("try_free_tap");
+        listenFirstHoldWelcome = false;
+        if (auth.currentUser) {
+          loadSignedInApp(auth.currentUser);
+          return;
+        }
         auth.signInAnonymously().catch(function (err) {
           var el = document.getElementById("listen-first-error");
           if (el) el.textContent = (err && err.message) || "Could not start a free listen.";
@@ -6502,7 +6514,7 @@
       '              <button type="button" class="app-btn app-btn-primary account-plan-option" data-stripe-plan="starter-year">' +
       '                <span class="account-plan-option__tier">Starter</span>' +
       '                <span class="account-plan-option__price" data-stripe-plan-price="starter-year">—</span>' +
-      '                <span class="account-plan-option__period">Yearly billing</span>' +
+      '                <span class="account-plan-option__period">Yearly billing · 7-day free trial</span>' +
       "              </button>" +
       '              <button type="button" class="app-btn app-btn-primary account-plan-option" data-stripe-plan="creator-month">' +
       '                <span class="account-plan-option__tier">Creator</span>' +
@@ -6524,6 +6536,11 @@
       '                <span class="account-plan-option__price" data-stripe-plan-price="pro-year">—</span>' +
       '                <span class="account-plan-option__period">Yearly billing</span>' +
       "              </button>" +
+      "            </div>" +
+      '            <div class="account-track-packs">' +
+      '              <p class="app-muted account-plans-panel-note">One-time track packs. Any plan. No plan change needed.</p>' +
+      '              <button type="button" class="app-btn app-btn-secondary" data-stripe-pack="pack3">3 extra tracks · $9.99</button> ' +
+      '              <button type="button" class="app-btn app-btn-secondary" data-stripe-pack="pack10">10 extra tracks · $24.99</button>' +
       "            </div>" +
       '            <p class="app-muted account-plans-panel-note" style="margin-top:0.75rem;">' +
       "              <strong>Corporate</strong> — schools, clubs, and organizations. " +
@@ -7399,6 +7416,14 @@
             ev.preventDefault();
             ev.stopPropagation();
             redeemAccountPromoCode();
+            return;
+          }
+          var packBtn = ev.target && ev.target.closest && ev.target.closest("button[data-stripe-pack]");
+          if (packBtn && accountBackdrop.contains(packBtn)) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (guardWebBetaStripeCheckout()) return;
+            postStripeTrackPackCheckout(packBtn.getAttribute("data-stripe-pack"));
             return;
           }
           var btn = ev.target && ev.target.closest && ev.target.closest("button[data-stripe-plan]");
@@ -11829,7 +11854,14 @@
       .then(function (resp) {
         return resp.json().then(function (json) {
           if (!resp.ok || !json || !json.voice_id) {
-            throw new Error(handleVoiceCloneBackendError(json, "Voice cloning failed."));
+            var cloneErr = new Error(handleVoiceCloneBackendError(json, "Voice cloning failed."));
+            cloneErr.status = resp.status;
+            if (json && json.code) cloneErr.code = json.code;
+            if (isAccountRequiredError(cloneErr) || isAnonymousGuest()) {
+              closeVoiceProcessingModal();
+              promptGuestAccountForClone();
+            }
+            throw cloneErr;
           }
           return json.voice_id;
         });
@@ -13952,7 +13984,7 @@
     var prices = accountInsightsSnapshot.stripePlanPrices || {};
     var fallbacks = {
       "starter-month": "$6.99/mo",
-      "starter-year": null,
+      "starter-year": "$69.99/yr",
       "creator-month": "$14.99/mo",
       "creator-year": null,
       "pro-month": "$29.99/mo",
@@ -16888,7 +16920,21 @@
     );
   }
 
+  function preloadHomeSampleAudio() {
+    var samples = freeHomeSamples();
+    var sample = samples && samples[0];
+    if (!sample) return;
+    var url = premadeOfflinePlaybackURL(sample.id, sample.audioURL || "");
+    if (!url) return;
+    if (homeSamplePreloadAudio && homeSamplePreloadAudio.getAttribute("data-src") === url) return;
+    homeSamplePreloadAudio = new Audio();
+    homeSamplePreloadAudio.preload = "auto";
+    homeSamplePreloadAudio.setAttribute("data-src", url);
+    homeSamplePreloadAudio.src = url;
+  }
+
   function bindHomeSampleRow() {
+    preloadHomeSampleAudio();
     document.querySelectorAll("[data-home-sample]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var id = btn.getAttribute("data-home-sample");
@@ -16897,7 +16943,18 @@
           premade = { id: id, title: btn.textContent.replace("▶ ", ""), audioURL: "../images/logo.png" };
         }
         if (!premade) return;
+        var original = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Loading…";
         togglePlayScriptAudio(premadeToScript(premade));
+        var started = Date.now();
+        var timer = setInterval(function () {
+          if ((activeAudio && !activeAudio.paused) || Date.now() - started > 8000) {
+            clearInterval(timer);
+            btn.disabled = false;
+            btn.textContent = original;
+          }
+        }, 150);
       });
     });
   }
@@ -20263,7 +20320,21 @@
       "Downloading audio for offline listening requires Starter or Creator.",
   };
 
+  function promptGuestAccountForClone() {
+    storePendingCheckout({ kind: "clone" });
+    showGuestAccountPrompt();
+  }
+
   function promptWebPaidUpgrade(detail) {
+    if (isAnonymousGuest()) {
+      var cloneCopy =
+        detail === WEB_PAID_FEATURE_COPY.voiceClone ||
+        detail === WEB_PAID_FEATURE_COPY.voiceUpload;
+      if (cloneCopy) {
+        promptGuestAccountForClone();
+        return;
+      }
+    }
     showAppBanner("Paid feature", detail || "This feature requires Starter or Creator.", "info", {
       duration: 7000,
     });
@@ -20281,16 +20352,250 @@
     showTrackPackPaywall();
   }
 
+  var PENDING_CHECKOUT_KEY = "fsPendingCheckout";
+  var pendingCheckoutResumeStarted = false;
+  var guestAccountSwitched = false;
+  var listenFirstHoldWelcome = false;
+  var homeSamplePreloadAudio = null;
+
+  function isAnonymousGuest() {
+    var user = currentUser || (auth && auth.currentUser);
+    return !!(user && user.isAnonymous);
+  }
+
+  function readPendingCheckout() {
+    try {
+      var raw = sessionStorage.getItem(PENDING_CHECKOUT_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function storePendingCheckout(item) {
+    try {
+      sessionStorage.setItem(PENDING_CHECKOUT_KEY, JSON.stringify(item || {}));
+    } catch (_e) {}
+  }
+
+  function clearPendingCheckout() {
+    try {
+      sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+    } catch (_e) {}
+  }
+
+  function isAccountRequiredError(err) {
+    if (!err) return false;
+    if (err.code === "account_required") return true;
+    var msg = String(err.message || "");
+    if (/create an account to upgrade, buy a pack, or clone a voice/i.test(msg)) return true;
+    return err.status === 403 && /create an account/i.test(msg);
+  }
+
+  function setTrackPackPaywallMessage(text, kind) {
+    var el = document.getElementById("track-pack-paywall-msg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "app-inline-msg" + (kind ? " " + kind : "");
+  }
+
+  function setGuestAccountPromptMessage(text, kind) {
+    var el = document.getElementById("guest-account-prompt-msg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "app-inline-msg" + (kind ? " " + kind : "");
+  }
+
+  function hideGuestAccountPrompt() {
+    var el = document.getElementById("guest-account-prompt");
+    if (el) el.remove();
+  }
+
+  function guestAuthErrorMessage(err) {
+    if (!err) return "Could not create your account.";
+    if (err.code === "auth/popup-closed-by-user") return "";
+    if (err.code === "auth/operation-not-allowed") {
+      return "That sign-in method is not available right now. Try Google or email.";
+    }
+    if (err.code === "auth/wrong-password" || err.code === "auth/invalid-credential") {
+      return "That email already has an account. Check the password and try again.";
+    }
+    if (err.code === "auth/weak-password") return "Password must be at least 6 characters.";
+    if (err.code === "auth/invalid-email") return "Enter a valid email.";
+    return err.message || "Could not create your account.";
+  }
+
+  function finishGuestAccountThenContinue() {
+    hideGuestAccountPrompt();
+    currentUser = auth.currentUser || currentUser;
+    if (guestAccountSwitched) {
+      showAppBanner(
+        "Signed in",
+        "You're signed in to your existing account. Your guest track can't be merged into it.",
+        "info",
+        { duration: 9000 }
+      );
+    }
+    setTimeout(function () {
+      resumePendingCheckoutIfReady();
+    }, 700);
+  }
+
+  function linkGuestWithPopup(provider) {
+    var user = auth.currentUser;
+    if (!user || !user.isAnonymous) {
+      return auth.signInWithPopup(provider);
+    }
+    return user.linkWithPopup(provider).catch(function (err) {
+      if (err && (err.code === "auth/credential-already-in-use" || err.code === "auth/email-already-in-use")) {
+        guestAccountSwitched = true;
+        return auth.signInWithPopup(provider);
+      }
+      if (err && err.code === "auth/popup-blocked") {
+        return user.linkWithRedirect(provider);
+      }
+      throw err;
+    });
+  }
+
+  function linkGuestWithEmail(email, password) {
+    var user = auth.currentUser;
+    var credential = firebase.auth.EmailAuthProvider.credential(email, password);
+    if (!user || !user.isAnonymous) {
+      return auth.createUserWithEmailAndPassword(email, password).catch(function (err) {
+        if (err && err.code === "auth/email-already-in-use") {
+          guestAccountSwitched = true;
+          return auth.signInWithEmailAndPassword(email, password);
+        }
+        throw err;
+      });
+    }
+    return user.linkWithCredential(credential).catch(function (err) {
+      if (err && (err.code === "auth/email-already-in-use" || err.code === "auth/credential-already-in-use")) {
+        guestAccountSwitched = true;
+        return auth.signInWithEmailAndPassword(email, password);
+      }
+      throw err;
+    });
+  }
+
+  function showGuestAccountPrompt() {
+    if (document.getElementById("guest-account-prompt")) {
+      setGuestAccountPromptMessage("", "");
+      return;
+    }
+    guestAccountSwitched = false;
+    var html =
+      '<div id="guest-account-prompt" class="guest-account-prompt" role="dialog" aria-modal="true" aria-labelledby="guest-account-prompt-title">' +
+      '<div class="app-card guest-account-prompt__card">' +
+      '<strong id="guest-account-prompt-title">Create a free account to finish. Your track stays with you.</strong>' +
+      '<button type="button" class="app-btn app-btn-secondary guest-account-prompt__provider" id="guest-account-apple">Continue with Apple</button>' +
+      '<button type="button" class="app-btn app-btn-secondary guest-account-prompt__provider" id="guest-account-google">Continue with Google</button>' +
+      '<p class="guest-account-prompt__or">or</p>' +
+      '<form id="guest-account-email-form">' +
+      '<label class="guest-account-prompt__label" for="guest-account-email">Email</label>' +
+      '<input id="guest-account-email" type="email" autocomplete="username" required />' +
+      '<label class="guest-account-prompt__label" for="guest-account-password">Password</label>' +
+      '<input id="guest-account-password" type="password" autocomplete="new-password" required />' +
+      '<button type="submit" class="app-btn app-btn-primary" id="guest-account-email-submit">Create account</button>' +
+      "</form>" +
+      '<p id="guest-account-prompt-msg" class="app-inline-msg" role="status"></p>' +
+      '<button type="button" class="app-btn app-btn-ghost" id="guest-account-cancel">Not now</button>' +
+      "</div></div>";
+    document.body.insertAdjacentHTML("beforeend", html);
+    document.getElementById("guest-account-apple").onclick = function () {
+      setGuestAccountPromptMessage("Opening Apple…", "");
+      var provider = new firebase.auth.OAuthProvider("apple.com");
+      provider.addScope("email");
+      provider.addScope("name");
+      linkGuestWithPopup(provider)
+        .then(function () {
+          return syncUserProfileDocFromAuthUser(auth.currentUser);
+        })
+        .then(finishGuestAccountThenContinue)
+        .catch(function (err) {
+          var msg = guestAuthErrorMessage(err);
+          if (msg) setGuestAccountPromptMessage(msg, "error");
+        });
+    };
+    document.getElementById("guest-account-google").onclick = function () {
+      setGuestAccountPromptMessage("Opening Google…", "");
+      linkGuestWithPopup(new firebase.auth.GoogleAuthProvider())
+        .then(function () {
+          return syncUserProfileDocFromAuthUser(auth.currentUser);
+        })
+        .then(finishGuestAccountThenContinue)
+        .catch(function (err) {
+          var msg = guestAuthErrorMessage(err);
+          if (msg) setGuestAccountPromptMessage(msg, "error");
+        });
+    };
+    document.getElementById("guest-account-email-form").onsubmit = function (ev) {
+      ev.preventDefault();
+      var email = (document.getElementById("guest-account-email").value || "").trim();
+      var password = document.getElementById("guest-account-password").value || "";
+      if (!email || !password) {
+        setGuestAccountPromptMessage("Enter email and password.", "error");
+        return;
+      }
+      if (password.length < 6) {
+        setGuestAccountPromptMessage("Password must be at least 6 characters.", "error");
+        return;
+      }
+      setGuestAccountPromptMessage("Creating your account…", "");
+      linkGuestWithEmail(email, password)
+        .then(function () {
+          return syncUserProfileDocFromAuthUser(auth.currentUser);
+        })
+        .then(finishGuestAccountThenContinue)
+        .catch(function (err) {
+          setGuestAccountPromptMessage(guestAuthErrorMessage(err) || "Could not create your account.", "error");
+        });
+    };
+    document.getElementById("guest-account-cancel").onclick = function () {
+      hideGuestAccountPrompt();
+      clearPendingCheckout();
+    };
+  }
+
+  function resumePendingCheckoutIfReady() {
+    if (pendingCheckoutResumeStarted) return;
+    var pending = readPendingCheckout();
+    if (!pending || !pending.kind) return;
+    var user = auth.currentUser || currentUser;
+    if (!user || user.isAnonymous) return;
+    pendingCheckoutResumeStarted = true;
+    currentUser = user;
+    if (pending.kind === "pack") {
+      postStripeTrackPackCheckout(pending.packId);
+      return;
+    }
+    if (pending.kind === "plan") {
+      postStripeCheckoutTier(pending.tier, pending.interval);
+      return;
+    }
+    if (pending.kind === "stepup") {
+      postStripeStepUpCheckout();
+      return;
+    }
+    clearPendingCheckout();
+    pendingCheckoutResumeStarted = false;
+    if (pending.kind === "clone") {
+      showTrackPackPaywall();
+    }
+  }
+
   function showTrackPackPaywall() {
     if (document.getElementById("track-pack-paywall")) return;
     var html =
-      '<div id="track-pack-paywall" style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:1rem;">' +
-      '<div class="app-card" style="max-width:26rem;width:100%;padding:1.1rem;">' +
+      '<div id="track-pack-paywall" class="track-pack-paywall">' +
+      '<div class="app-card track-pack-paywall__card">' +
       "<strong>Keep creating</strong>" +
       '<p>3 tracks for $9.99, or start Starter yearly with a 7-day free trial.</p>' +
       '<button type="button" class="app-btn" id="track-pack-3">Buy 3 tracks · $9.99</button> ' +
       '<button type="button" class="app-btn" id="track-pack-starter">Starter yearly · 7-day trial</button> ' +
       '<p style="margin-top:0.6rem;"><button type="button" class="app-btn app-btn-ghost" id="track-pack-10">10 more tracks · $24.99</button></p>' +
+      '<p id="track-pack-paywall-msg" class="app-inline-msg" role="status"></p>' +
       '<button type="button" class="app-btn app-btn-ghost" id="track-pack-more">See other plans</button> ' +
       '<button type="button" class="app-btn app-btn-ghost" id="track-pack-close">Not now</button>' +
       "</div></div>";
@@ -22084,7 +22389,7 @@
           }
         }
         if (!resp.ok) {
-          throw new Error((json && json.error) || text || "Request failed (" + resp.status + ")");
+          throw backendHttpError(resp, json, text);
         }
         if (json == null && text) {
           throw new Error("Could not parse JSON from server.");
@@ -22097,6 +22402,13 @@
       }
       throw err;
     });
+  }
+
+  function backendHttpError(resp, json, text) {
+    var err = new Error((json && json.error) || text || "Request failed (" + resp.status + ")");
+    err.status = resp.status;
+    if (json && json.code) err.code = json.code;
+    return err;
   }
 
   function backendRequest(path, token, body) {
@@ -22118,7 +22430,7 @@
           }
         }
         if (!resp.ok) {
-          throw new Error((json && json.error) || text || "Request failed (" + resp.status + ")");
+          throw backendHttpError(resp, json, text);
         }
         if (json == null && text) {
           throw new Error("Could not parse JSON from server.");
@@ -22133,10 +22445,30 @@
     });
   }
 
+  function handleCheckoutFailure(err, pending, fallback) {
+    pendingCheckoutResumeStarted = false;
+    if (isAccountRequiredError(err) || isAnonymousGuest()) {
+      storePendingCheckout(pending);
+      showGuestAccountPrompt();
+      return;
+    }
+    var message = (err && err.message) || fallback;
+    setAccountMessage(message, "error");
+    setGuestAccountPromptMessage(message, "error");
+    setTrackPackPaywallMessage(message, "error");
+  }
+
   function postStripeCheckoutTier(tier, billingInterval) {
     if (!currentUser) return;
     if (guardWebBetaStripeCheckout()) return;
+    var pending = { kind: "plan", tier: tier, interval: billingInterval || "month" };
+    if (isAnonymousGuest()) {
+      storePendingCheckout(pending);
+      showGuestAccountPrompt();
+      return;
+    }
     setAccountMessage("Opening Stripe checkout…", "");
+    setTrackPackPaywallMessage("Opening Stripe checkout…", "");
     currentUser
       .getIdToken(true)
       .then(function (token) {
@@ -22147,20 +22479,28 @@
       })
       .then(function (json) {
         if (json && json.ok && json.url) {
+          clearPendingCheckout();
           window.location.assign(json.url);
           return;
         }
         throw new Error((json && json.error) || "Checkout failed");
       })
       .catch(function (err) {
-        setAccountMessage(err.message || "Could not start checkout.", "error");
+        handleCheckoutFailure(err, pending, "Could not start checkout.");
       });
   }
 
   function postStripeTrackPackCheckout(packId) {
     if (!currentUser) return;
     if (guardWebBetaStripeCheckout()) return;
+    var pending = { kind: "pack", packId: packId };
+    if (isAnonymousGuest()) {
+      storePendingCheckout(pending);
+      showGuestAccountPrompt();
+      return;
+    }
     setAccountMessage("Opening Stripe checkout for a track pack…", "");
+    setTrackPackPaywallMessage("Opening Stripe checkout for a track pack…", "");
     currentUser
       .getIdToken(true)
       .then(function (token) {
@@ -22168,19 +22508,26 @@
       })
       .then(function (json) {
         if (json && json.ok && json.url) {
+          clearPendingCheckout();
           window.location.assign(json.url);
           return;
         }
         throw new Error((json && json.error) || "Checkout failed");
       })
       .catch(function (err) {
-        setAccountMessage(err.message || "Could not start track pack checkout.", "error");
+        handleCheckoutFailure(err, pending, "Could not start track pack checkout.");
       });
   }
 
   function postStripeStepUpCheckout() {
     if (!currentUser) return;
     if (guardWebBetaStripeCheckout()) return;
+    var pending = { kind: "stepup" };
+    if (isAnonymousGuest()) {
+      storePendingCheckout(pending);
+      showGuestAccountPrompt();
+      return;
+    }
     setAccountMessage("Opening Stripe checkout for usage add-on…", "");
     currentUser
       .getIdToken(true)
@@ -22189,13 +22536,14 @@
       })
       .then(function (json) {
         if (json && json.ok && json.url) {
+          clearPendingCheckout();
           window.location.assign(json.url);
           return;
         }
         throw new Error((json && json.error) || "Checkout failed");
       })
       .catch(function (err) {
-        setAccountMessage(err.message || "Could not start usage add-on checkout.", "error");
+        handleCheckoutFailure(err, pending, "Could not start usage add-on checkout.");
       });
   }
 
@@ -24554,13 +24902,17 @@
     renderHomeFlow("Alex");
   }
 
-  auth.onAuthStateChanged(function (user) {
+  function loadSignedInApp(user) {
     if (isNewUserDemo()) return;
     currentUser = user || null;
     if (!user) {
       if (hadSignedInUser) clearOfflineAudioDownloads();
       hadSignedInUser = false;
       renderSignedOut();
+      return;
+    }
+    if (user.isAnonymous && listenFirstHoldWelcome) {
+      currentUser = user;
       return;
     }
     hadSignedInUser = true;
@@ -24623,6 +24975,7 @@
         subscribeUserBackgrounds(user.uid);
         subscribeListeningStats(user.uid);
         maybePresentPendingShareClaim();
+        resumePendingCheckoutIfReady();
       })
       .catch(function () {
         currentUserProfile = {};
@@ -24647,6 +25000,19 @@
         subscribeUserBackgrounds(user.uid);
         subscribeListeningStats(user.uid);
         maybePresentPendingShareClaim();
+        resumePendingCheckoutIfReady();
       });
+  }
+
+  auth.getRedirectResult()
+    .then(function (result) {
+      if (result && result.user && !result.user.isAnonymous) {
+        finishGuestAccountThenContinue();
+      }
+    })
+    .catch(function () {});
+
+  auth.onAuthStateChanged(function (user) {
+    loadSignedInApp(user);
   });
 })();

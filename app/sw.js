@@ -8,8 +8,8 @@ const AUDIO_CACHE = "focusshift-app-offline-audio-v1";
 const SHELL_ASSETS = [
   "/app/",
   "/app/index.html",
-  "/app/app.css?v=106",
-  "/app/app.js?v=298",
+  "/app/app.css?v=107",
+  "/app/app.js?v=302",
   "/app/legacy-background-aliases.js?v=1",
   "/app/premade-script-texts.js?v=1",
   "/app/quick-start-chips.js?v=11",

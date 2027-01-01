@@ -1255,6 +1255,32 @@ h1 {
   border: 1px solid var(--border);
 }
 
+.plans-packs {
+  margin: 1.5rem auto 0;
+  max-width: 36rem;
+  text-align: center;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.plans-packs h3 {
+  margin: 0 0 0.45rem;
+  font-size: 1.05rem;
+}
+
+.plans-packs p {
+  margin: 0.2rem 0;
+  color: var(--text);
+}
+
+.plans-packs__note {
+  margin-top: 0.55rem !important;
+  color: var(--muted) !important;
+  font-size: 0.88rem;
+}
+
 .plans-footnote {
   text-align: center;
   font-size: 0.82rem;
