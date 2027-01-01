@@ -16841,6 +16841,7 @@
     tone: "",
     firstName: "",
     generating: false,
+    readyScriptId: "",
     status: "",
     error: "",
   };
@@ -16907,10 +16908,12 @@
       '<div style="display:flex;gap:0.5rem;overflow-x:auto;">' +
       samples
         .map(function (p) {
+          var playing = activeAudioScriptId === p.id && activeAudio && !activeAudio.paused;
           return (
             '<button type="button" class="app-btn app-btn-secondary" data-home-sample="' +
             escapeHtml(p.id) +
-            '" style="min-width:8.5rem;text-align:left;">▶ ' +
+            '" style="min-width:8.5rem;text-align:left;">' +
+            (playing ? "❚❚ " : "▶ ") +
             escapeHtml(p.title || "Sample") +
             "</button>"
           );
@@ -16949,10 +16952,12 @@
         togglePlayScriptAudio(premadeToScript(premade));
         var started = Date.now();
         var timer = setInterval(function () {
-          if ((activeAudio && !activeAudio.paused) || Date.now() - started > 8000) {
+          var settled = (activeAudio && activeAudioScriptId === premade.id) || Date.now() - started > 8000;
+          if (settled || Date.now() - started > 8000) {
             clearInterval(timer);
             btn.disabled = false;
-            btn.textContent = original;
+            refreshHomeSampleButtons();
+            if (btn.textContent === "Loading…") btn.textContent = original;
           }
         }, 150);
       });
@@ -16962,7 +16967,11 @@
   function starterOverlayHtml() {
     if (!newUserStarter.active) return "";
     var body = "";
-    if (newUserStarter.generating) {
+    if (newUserStarter.readyScriptId) {
+      body =
+        '<p>Your track is ready, tap to play</p>' +
+        '<button type="button" class="app-btn app-btn-primary" id="starter-play-ready" style="margin-top:0.75rem;width:100%;">Play</button>';
+    } else if (newUserStarter.generating) {
       body =
         "<p>" + escapeHtml(newUserStarter.status || "Making your first audio…") + "</p>" +
         '<p class="app-muted">You can play a free sample while you wait.</p>' +
@@ -17039,6 +17048,19 @@
         renderNewUserStarter(displayName);
       });
     });
+    var playReady = document.getElementById("starter-play-ready");
+    if (playReady) {
+      playReady.addEventListener("click", function () {
+        var ready = (currentScripts || []).find(function (s) { return s.id === newUserStarter.readyScriptId; });
+        newUserStarter.readyScriptId = "";
+        newUserStarter.generating = false;
+        newUserStarter.active = false;
+        try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
+        refreshWelcomeLine();
+        renderNewUserStarter(displayName);
+        if (ready) togglePlayScriptAudio(ready);
+      });
+    }
     var submit = document.getElementById("starter-submit");
     if (submit) {
       submit.addEventListener("click", function () {
@@ -17108,14 +17130,29 @@
     renderNewUserStarter(displayName);
   }
 
+  function samplePlaybackIsActive() {
+    return !!(activeAudio && !activeAudio.paused);
+  }
+
+  function refreshHomeSampleButtons() {
+    document.querySelectorAll("[data-home-sample]").forEach(function (btn) {
+      var id = btn.getAttribute("data-home-sample");
+      var premade = (currentPremade || []).find(function (x) { return x.id === id; }) || freeHomeSamples().find(function (x) { return x.id === id; });
+      var title = (premade && premade.title) || String(btn.textContent || "").replace(/^(▶|❚❚)\s*/, "") || "Sample";
+      var playing = activeAudioScriptId === id && activeAudio && !activeAudio.paused;
+      btn.disabled = false;
+      btn.textContent = (playing ? "❚❚ " : "▶ ") + title;
+    });
+  }
+
   function autoPlayFirstPersonalIfReady(script) {
     if (!script || !script.audioURL || firstPersonalAutoPlayed) return;
     if ((currentScripts || []).filter(function (s) { return !s.isPremade; }).length > 1) return;
     firstPersonalAutoPlayed = true;
-    if (document.hidden) {
+    if (document.hidden || samplePlaybackIsActive()) {
       pendingReadyWork = { kind: "audio", scriptId: script.id };
       updateBackgroundAudioBadge();
-      showAppBanner("Your audio is ready", "Tap Play to hear your first listen.", "success", { duration: 8000 });
+      showAppBanner("Your track is ready, tap to play", "Your first listen is ready.", "success", { duration: 8000 });
       return;
     }
     togglePlayScriptAudio(script);
@@ -18641,12 +18678,18 @@
       pendingReadyWork = { kind: "audio", scriptId: script.id };
       showAppBanner("Audio Generated", "Your audio was generated and saved.", "success", { duration: 4500 });
       var ready = (currentScripts || []).find(function (s) { return s.id === script.id; }) || script;
+      var sampleWasPlaying = samplePlaybackIsActive();
       autoPlayFirstPersonalIfReady(ready);
       if (newUserStarter.generating) {
         newUserStarter.generating = false;
-        newUserStarter.active = false;
-        try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
-        refreshWelcomeLine();
+        if (sampleWasPlaying) {
+          newUserStarter.readyScriptId = ready.id;
+          newUserStarter.active = true;
+        } else {
+          newUserStarter.active = false;
+          try { localStorage.setItem("focusshiftNewUserStarterDone", "1"); } catch (_e) {}
+          refreshWelcomeLine();
+        }
         renderNewUserStarter("");
       }
     } else if (error) {
@@ -22327,6 +22370,7 @@
   }
 
   function updateMiniPlayer() {
+    refreshHomeSampleButtons();
     var shell = document.getElementById("mini-player");
     if (!shell) return;
     shell.hidden = false;
