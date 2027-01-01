@@ -94,16 +94,19 @@ assert.ok(listenerAt > 0, "login auth listener missing");
 const listener = authJs.slice(listenerAt);
 assert.equal(listener.indexOf("goApp("), -1, "auth listener must not navigate by itself");
 assert.match(authJs, /profileCommit\.then\(function \(\) \{\s*goApp\(\);\s*\}\)/);
-assert.match(authJs, /holdRedirectFor\(function \(\) \{\s*return applyAuthPersistence\(\)\.then\(function \(\) \{\s*return auth\.createUserWithEmailAndPassword/);
+assert.match(authJs, /current\.linkWithCredential\(firebase\.auth\.EmailAuthProvider\.credential\(email, password\)\)/);
+assert.match(authJs, /auth\.createUserWithEmailAndPassword\(email, password\)/);
 assert.match(authJs, /firstName: fn/);
 assert.match(authJs, /lastName: ln/);
 
 const appJs = fs.readFileSync(path.join(__dirname, "../app/app.js"), "utf8");
 const appListenerAt = appJs.lastIndexOf("auth.onAuthStateChanged");
 assert.ok(appListenerAt > 0);
-const appListener = appJs.slice(appListenerAt);
-assert.match(appListener, /ensureSignedInUserProfile\(user, currentUserProfile, true\)/);
-assert.match(appListener, /ensureSignedInUserProfile\(user, \{\}, false\)/);
+const loadAt = appJs.indexOf("function loadSignedInApp");
+assert.ok(loadAt > 0, "signed-in app loader missing");
+const appLoader = appJs.slice(loadAt, appListenerAt);
+assert.match(appLoader, /ensureSignedInUserProfile\(user, currentUserProfile, true\)/);
+assert.match(appLoader, /ensureSignedInUserProfile\(user, \{\}, false\)/);
 
 const deleteAt = appJs.indexOf("function deleteScript");
 const deleteFn = appJs.slice(deleteAt, appJs.indexOf("function stopActiveAudio", deleteAt));
