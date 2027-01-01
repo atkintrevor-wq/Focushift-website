@@ -6643,6 +6643,18 @@ html.fs-app[data-app-theme="light"] .home-action-buttons-card.app-glass-card {
   border-left-width: 3px;
 }
 
+/* First listen sits above the sticky tab nav (960) and below Keep creating. */
+.new-user-starter-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 13300;
+  padding: 1rem;
+}
+
 /* Keep creating / guest sign-up must sit above workshop (13000), pickers (13100), and save-as (13200). */
 .track-pack-paywall,
 .guest-account-prompt {
@@ -6682,9 +6694,9 @@ html.fs-app[data-app-theme="light"] .home-action-buttons-card.app-glass-card {
   box-sizing: border-box;
   padding: 0.5rem 0.6rem;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: transparent;
-  color: inherit;
+  border: 1px solid rgba(15, 23, 42, 0.28);
+  background: #fff;
+  color: #0f172a;
 }
 .guest-account-prompt #guest-account-email-submit {
   width: 100%;

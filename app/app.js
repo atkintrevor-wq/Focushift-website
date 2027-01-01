@@ -16988,7 +16988,7 @@
         '<button type="button" class="app-btn app-btn-primary" id="starter-submit" style="margin-top:0.75rem;width:100%;">Make my audio</button>';
     }
     return (
-      '<div id="new-user-starter" style="position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:40;padding:1rem;">' +
+      '<div id="new-user-starter" class="new-user-starter-overlay">' +
       '<div class="app-card" style="max-width:28rem;width:100%;padding:1.1rem;">' +
       '<div style="display:flex;justify-content:space-between;gap:0.5rem;"><strong>First listen</strong>' +
       (newUserStarter.generating ? "" : '<button type="button" class="app-btn app-btn-ghost" id="starter-skip">Skip</button>') +
