@@ -21,6 +21,10 @@ assert.deepStrictEqual(tiles.map(function (tile) { return tile.tag.slug; }), ["a
 assert.strictEqual(tiles[0].trackCount, 2);
 assert.strictEqual(BrowseCatalog.usesBrowseTags([{ browseTags: [] }]), false);
 assert.strictEqual(BrowseCatalog.usesBrowseTags(tracks), true);
+assert.deepStrictEqual(
+  BrowseCatalog.untaggedTracks(tracks.concat([{ id: "plain", browseTags: [] }])).map(function (track) { return track.id; }),
+  ["plain"]
+);
 assert.strictEqual(BrowseCatalog.showsLengthPills(tracks), true);
 assert.deepStrictEqual(
   BrowseCatalog.tracksForTag("anxiety", tracks, "under-2").map(function (track) { return track.id; }),

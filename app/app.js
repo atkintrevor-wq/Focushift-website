@@ -24271,7 +24271,20 @@
     }
 
     if (window.BrowseCatalog && BrowseCatalog.usesBrowseTags(currentPremade)) {
-      finishListHtml(premadeBrowseHubHtml(tierFiltered));
+      var untagged = BrowseCatalog.untaggedTracks(tierFiltered);
+      var hub = premadeBrowseHubHtml(tierFiltered);
+      if (untagged.length) {
+        var untaggedGrouped = groupPremadesByLibraryCategory(untagged);
+        var untaggedRows = premadeCategoryRowsForList(untaggedGrouped).filter(function (row) {
+          return row.items && row.items.length;
+        });
+        hub +=
+          '<p style="margin:0.85rem 0 0.45rem;"><strong>More by category</strong></p>' +
+          '<div class="premade-category-selector-list">' +
+          untaggedRows.map(premadeCategorySelectorCardHtml).join("") +
+          "</div>";
+      }
+      finishListHtml(hub);
       bindPremadeBrowseHub();
       return;
     }

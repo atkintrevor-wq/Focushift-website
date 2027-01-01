@@ -95,6 +95,12 @@
     });
   }
 
+  function untaggedTracks(tracks) {
+    return (tracks || []).filter(function (track) {
+      return !track.browseTags || !track.browseTags.length;
+    });
+  }
+
   function showsLengthPills(tracks) {
     return (tracks || []).some(function (track) {
       return (track.durationSeconds || 0) > 0;
@@ -215,6 +221,7 @@
     decodeTags: decodeTags,
     decodeDuration: decodeDuration,
     usesBrowseTags: usesBrowseTags,
+    untaggedTracks: untaggedTracks,
     showsLengthPills: showsLengthPills,
     tiles: tiles,
     tracksForTag: tracksForTag,
