@@ -105,6 +105,9 @@
   var activeLibraryTab = "my-library";
   /** null = category grid; otherwise category id (or __other__) for premade detail. */
   var activePremadeCategoryId = null;
+  var activePremadeBrowseTag = null;
+  var activePremadeBrowseLens = "moments";
+  var activePremadeLengthFilter = null;
   /** After opening a category from search, scroll this premade card into view once. */
   var scrollPremadeIdIntoView = null;
   var ADMIN_TAB_STORAGE_KEY = "focusshiftWebAdminTab";
@@ -6728,6 +6731,8 @@
       '      <button type="button" id="mini-player-vol-up" class="mini-player-step-btn" aria-label="Volume up">+</button>' +
       "    </div>" +
       '    <div id="mini-player-time" class="mini-player-time">—</div>' +
+      '    <button type="button" id="mini-player-make-yours" class="app-btn app-btn-secondary" hidden>Make it yours</button>' +
+
       "  </div>" +
       "</div>" +
       '<div id="listen-today-backdrop" class="app-modal-backdrop" hidden>' +
@@ -16859,6 +16864,113 @@
     return rows;
   }
 
+  function webAccessiblePremades() {
+    return filterPremadesByCatalogAccess(currentPremade).filter(function (p) {
+      return !!p.audioURL;
+    });
+  }
+
+  function webRecentPremadeIds() {
+    try {
+      return JSON.parse(localStorage.getItem("focushiftRecentPremadeIds") || "[]") || [];
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  function recordWebPremadePlay(id) {
+    if (!id) return;
+    var next = [id].concat(webRecentPremadeIds().filter(function (item) { return item !== id; })).slice(0, 12);
+    try {
+      localStorage.setItem("focushiftRecentPremadeIds", JSON.stringify(next));
+    } catch (_e) {}
+  }
+
+  function homePremadeFirstHtml() {
+    if (!window.BrowseCatalog) return homeSampleRowHtml();
+    var tracks = webAccessiblePremades();
+    var requireFree = isWebFreeTier() || !!(currentUser && currentUser.isAnonymous);
+    var pick = BrowseCatalog.todaysPick(tracks, new Date(), requireFree);
+    var html = "";
+    if (pick) {
+      html +=
+        '<button type="button" class="app-card app-glass-card" id="home-todays-pick" data-home-sample="' +
+        escapeHtml(pick.id) +
+        '" style="margin:0;padding:0.95rem 0.9rem;text-align:left;width:100%;">' +
+        '<div class="app-muted" style="font-size:0.8rem;">Today\'s Pick</div>' +
+        "<strong>" +
+        escapeHtml(pick.title || "Today's Pick") +
+        "</strong>" +
+        '<p class="app-muted" style="margin:0.25rem 0 0;">' +
+        (String(pick.accessTier || "").toLowerCase() === "free" ? "Free" : "Paid") +
+        " · Tap to play</p></button>";
+    }
+    if (BrowseCatalog.usesBrowseTags(currentPremade)) {
+      var chips = BrowseCatalog.homeChips(tracks);
+      if (chips.length) {
+        html += '<div class="app-card app-glass-card" style="margin:0;padding:0.95rem 0.9rem;"><strong>What do you need right now?</strong><div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.55rem;">';
+        chips.forEach(function (chip) {
+          html +=
+            '<button type="button" class="app-btn app-btn-secondary" data-home-chip="' +
+            escapeHtml(chip.slug) +
+            '">' +
+            escapeHtml(chip.label) +
+            "</button>";
+        });
+        html += "</div></div>";
+      }
+    }
+    var forYou = BrowseCatalog.forYou(tracks, webRecentPremadeIds(), 6);
+    if (forYou.length) {
+      html += '<div class="app-card app-glass-card" style="margin:0;padding:0.95rem 0.9rem;"><strong>For You</strong><div style="display:flex;gap:0.5rem;overflow-x:auto;margin-top:0.55rem;">';
+      forYou.forEach(function (p) {
+        html +=
+          '<button type="button" class="app-btn app-btn-secondary" data-home-sample="' +
+          escapeHtml(p.id) +
+          '" style="min-width:8.5rem;text-align:left;">▶ ' +
+          escapeHtml(p.title || "Listen") +
+          "</button>";
+      });
+      html += "</div></div>";
+    }
+    html +=
+      '<div class="app-card app-glass-card" style="margin:0;padding:0.95rem 0.9rem;">' +
+      "<strong>Make your own</strong>" +
+      '<p class="app-muted" style="margin:0.25rem 0 0.65rem;">Create a personal track when you want one.</p>' +
+      '<button type="button" class="app-btn app-btn-secondary" id="home-start-create">Create my affirmation audio</button>' +
+      "</div>";
+    return html;
+  }
+
+  function bindHomePremadeFirst(displayName) {
+    bindHomeSampleRow();
+    var pickBtn = document.getElementById("home-todays-pick");
+    if (pickBtn) {
+      pickBtn.addEventListener("click", function () {
+        logFunnel("home_todays_pick_play");
+      });
+    }
+    document.querySelectorAll("[data-home-chip]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var tag = btn.getAttribute("data-home-chip");
+        logFunnel("chip_tap", { tag: tag });
+        logFunnel("browse_tag_open", { tag: tag });
+        activePremadeBrowseTag = tag;
+        activePremadeCategoryId = null;
+        activeLibraryTab = "app-library";
+        setAdminTab("library");
+        renderPremade();
+      });
+    });
+    var startBtn = document.getElementById("home-start-create");
+    if (startBtn) {
+      startBtn.addEventListener("click", function () {
+        if (!requireWebCreateOrTaste()) return;
+        setHomeFlowStep("path", displayName);
+      });
+    }
+  }
+
   function homeSampleRowHtml() {
     var samples = freeHomeSamples();
     if (!samples.length && isNewUserDemo()) {
@@ -16897,6 +17009,7 @@
           premade = { id: id, title: btn.textContent.replace("▶ ", ""), audioURL: "../images/logo.png" };
         }
         if (!premade) return;
+        recordWebPremadePlay(premade.id);
         togglePlayScriptAudio(premadeToScript(premade));
       });
     });
@@ -17078,17 +17191,7 @@
       var listenSub = escapeHtml(listenTodaySubtitleWeb(ls));
       el.innerHTML =
         '<div style="display:flex;flex-direction:column;gap:0.65rem;">' +
-        homeSampleRowHtml() +
-        firstCreateHearHomeCardHtml() +
-        '  <div class="app-card app-glass-card" style="margin:0;padding:0.95rem 0.9rem;">' +
-        '    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">' +
-        "      <div>" +
-        '        <strong style="font-size:1rem;">Create my affirmation audio</strong>' +
-        '        <p class="app-muted" style="margin:0.25rem 0 0;">Quick start with taps, or write your own answers. You\'ll choose when you listen — before, during, or after.</p>' +
-        "      </div>" +
-        "    </div>" +
-        '    <div style="margin-top:0.75rem;"><button type="button" class="app-btn app-btn-primary" id="home-start-create">Create my affirmation audio</button></div>' +
-        "  </div>" +
+        homePremadeFirstHtml() +
         '  <div class="app-card app-glass-card home-action-buttons-card">' +
         '    <div class="home-action-buttons-grid">' +
         '    <button type="button" class="home-daily-spark-row" id="home-daily-spark-row">' +
@@ -17121,16 +17224,8 @@
         "  </div>" +
         buildHomeDashboardCardHtml(ls) +
         "</div>";
-      bindFirstCreateHearHomeCard(displayName);
-      bindHomeSampleRow();
+      bindHomePremadeFirst(displayName);
       maybeStartNewUserStarter(displayName);
-      var startBtn = document.getElementById("home-start-create");
-      if (startBtn) {
-        startBtn.addEventListener("click", function () {
-          if (!requireWebCreateOrTaste()) return;
-          setHomeFlowStep("path", displayName);
-        });
-      }
       if (isWebPaidTierForAI()) {
         fetchDailySparkCurrent(false);
       }
@@ -22021,6 +22116,29 @@
         : "Volume";
   }
 
+  function currentPlayingPremade() {
+    var id = activeAudioScriptId || (activeAudio && activeAudio.dataset && activeAudio.dataset.scriptId) || "";
+    if (!id) return null;
+    return (currentPremade || []).find(function (item) {
+      return item.id === id;
+    }) || null;
+  }
+
+  function makeCurrentPremadeYours() {
+    var premade = currentPlayingPremade();
+    if (!premade) return;
+    logFunnel("make_it_yours_tap");
+    if (currentUser && currentUser.isAnonymous) {
+      window.alert("Sign in to make this yours. Your first listen stays with you.");
+      window.location.href = "../login/";
+      return;
+    }
+    activeCategoryId = premade.categoryID || "confidence";
+    quickStartMoment = premade.title || "";
+    setAdminTab("home");
+    setHomeFlowStep("quickstart", (currentUser && currentUser.displayName) || "");
+  }
+
   function updateMiniPlayer() {
     var shell = document.getElementById("mini-player");
     if (!shell) return;
@@ -22031,8 +22149,14 @@
     var iconWrap = toggleEl ? toggleEl.querySelector(".mini-player-toggle-icon") : null;
     var timeEl = document.getElementById("mini-player-time");
     syncMiniPlayerVolumeUi();
+    var makeYours = document.getElementById("mini-player-make-yours");
+    if (makeYours && !makeYours.dataset.bound) {
+      makeYours.dataset.bound = "1";
+      makeYours.addEventListener("click", makeCurrentPremadeYours);
+    }
     if (!activeAudio) {
       shell.classList.add("mini-player-is-idle");
+      if (makeYours) makeYours.hidden = true;
       if (titleEl) titleEl.textContent = "Nothing playing";
       if (toggleEl) {
         toggleEl.disabled = true;
@@ -22046,6 +22170,10 @@
     shell.classList.remove("mini-player-is-idle");
     if (stopEl) stopEl.disabled = false;
     if (titleEl) titleEl.textContent = activeAudioTitle || "Now playing";
+    if (makeYours) {
+      var playingPremade = currentPlayingPremade();
+      makeYours.hidden = !playingPremade;
+    }
     if (toggleEl) {
       toggleEl.disabled = false;
       if (activeAudio.paused) {
@@ -24049,6 +24177,49 @@
       }
     }
 
+    if (window.BrowseCatalog && BrowseCatalog.usesBrowseTags(currentPremade) && activePremadeBrowseTag) {
+      var tagItems = BrowseCatalog.tracksForTag(
+        activePremadeBrowseTag,
+        tierFiltered,
+        activePremadeLengthFilter
+      );
+      var tagName = BrowseCatalog.label(activePremadeBrowseTag);
+      var taggedAll = BrowseCatalog.tracksForTag(activePremadeBrowseTag, tierFiltered, null);
+      var pills = "";
+      if (BrowseCatalog.showsLengthPills(taggedAll)) {
+        pills =
+          '<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin:0 0 0.75rem;">' +
+          '<button type="button" class="app-btn app-btn-secondary" data-browse-length="">Any length</button>' +
+          '<button type="button" class="app-btn app-btn-secondary" data-browse-length="under-2">Under 2 min</button>' +
+          '<button type="button" class="app-btn app-btn-secondary" data-browse-length="2-5">2–5 min</button>' +
+          '<button type="button" class="app-btn app-btn-secondary" data-browse-length="over-5">Over 5 min</button>' +
+          "</div>";
+      }
+      finishDetailHtml(
+        '<button type="button" class="app-btn app-btn-secondary" id="browse-tag-back">Back</button>' +
+          "<h3>" +
+          escapeHtml(tagName) +
+          "</h3>" +
+          pills +
+          premadeCategoryDetailHtml(activePremadeBrowseTag, tagName, tagItems, {})
+      );
+      var back = document.getElementById("browse-tag-back");
+      if (back) {
+        back.addEventListener("click", function () {
+          activePremadeBrowseTag = null;
+          activePremadeLengthFilter = null;
+          renderPremade();
+        });
+      }
+      list.querySelectorAll("[data-browse-length]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          activePremadeLengthFilter = btn.getAttribute("data-browse-length") || null;
+          renderPremade();
+        });
+      });
+      return;
+    }
+
     if (activePremadeCategoryId) {
       var catName = premadeLibraryCategoryDisplayName(activePremadeCategoryId);
       var items =
@@ -24099,7 +24270,69 @@
       return;
     }
 
+    if (window.BrowseCatalog && BrowseCatalog.usesBrowseTags(currentPremade)) {
+      finishListHtml(premadeBrowseHubHtml(tierFiltered));
+      bindPremadeBrowseHub();
+      return;
+    }
+
     finishListHtml(premadeCategoryListHtml(grouped));
+  }
+
+  function premadeBrowseHubHtml(tracks) {
+    var lens =
+      BrowseCatalog.lenses.filter(function (item) {
+        return item.id === activePremadeBrowseLens;
+      })[0] || BrowseCatalog.lenses[0];
+    var html = '<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin:0 0 0.75rem;">';
+    BrowseCatalog.lenses.forEach(function (item) {
+      html +=
+        '<button type="button" class="app-btn ' +
+        (item.id === lens.id ? "app-btn-primary" : "app-btn-secondary") +
+        '" data-browse-lens="' +
+        escapeHtml(item.id) +
+        '">' +
+        escapeHtml(item.label) +
+        "</button>";
+    });
+    html += "</div>";
+    var tiles = BrowseCatalog.tiles(lens, tracks);
+    if (!tiles.length) {
+      html += '<p class="app-muted">No tracks in ' + escapeHtml(lens.label) + " yet.</p>";
+      return html;
+    }
+    tiles.forEach(function (tile) {
+      html +=
+        '<button type="button" class="app-card app-glass-card" data-browse-tag="' +
+        escapeHtml(tile.tag.slug) +
+        '" style="display:block;width:100%;text-align:left;margin:0 0 0.55rem;padding:0.85rem;">' +
+        "<strong>" +
+        escapeHtml(tile.tag.label) +
+        "</strong>" +
+        '<div class="app-muted">' +
+        tile.trackCount +
+        (tile.trackCount === 1 ? " track" : " tracks") +
+        "</div></button>";
+    });
+    return html;
+  }
+
+  function bindPremadeBrowseHub() {
+    document.querySelectorAll("[data-browse-lens]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activePremadeBrowseLens = btn.getAttribute("data-browse-lens") || "moments";
+        renderPremade();
+      });
+    });
+    document.querySelectorAll("[data-browse-tag]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var tag = btn.getAttribute("data-browse-tag");
+        logFunnel("browse_tag_open", { tag: tag });
+        activePremadeBrowseTag = tag;
+        activePremadeLengthFilter = null;
+        renderPremade();
+      });
+    });
   }
 
   function subscribeCatalogCategories() {
@@ -24196,6 +24429,10 @@
       createdByName: data.createdByName || "",
       createdAt: data.createdAt || null,
       active: data.active !== false,
+      browseTags: window.BrowseCatalog ? BrowseCatalog.decodeTags(data.browseTags) : [],
+      durationSeconds: window.BrowseCatalog
+        ? BrowseCatalog.decodeDuration(data.durationSec, data.durationSeconds)
+        : 0,
     };
     premade.scriptText = resolvePremadeScriptText(premade);
     return premade;
