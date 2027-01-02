@@ -14,7 +14,7 @@ const pages = [
   ["game-day", "c80c48a2-1c5c-4387-a14c-d92b06c63b90", "game-day"],
   ["test-anxiety", "b9ce360b-bd7d-45fe-a267-fb93924d19c6", "big-moment"],
   ["morning-confidence", "06fd5883-6491-474c-80a4-a738b0cc9ae8", "morning"],
-  ["cant-sleep", "db254434-7019-43cf-9089-ec69be23ec8b", "cant-sleep"],
+  ["cant-sleep", "3121bd21-58d4-48ee-a3d0-59a5ac816f1d", "bedtime"],
   ["work-stress", "016c93ef-32dc-48a5-9b00-5d50a4dd50a5", "pressure-reset"],
 ];
 
@@ -45,8 +45,9 @@ pages.forEach(function (row) {
 });
 
 const cantSleep = fs.readFileSync(path.join(__dirname, "cant-sleep", "index.html"), "utf8");
-assert.match(cantSleep, /Release the Day/);
-assert.doesNotMatch(cantSleep, /The Day Is Done/);
+assert.match(cantSleep, /The Day Is Done/);
+assert.doesNotMatch(cantSleep, /Release the Day/);
+assert.doesNotMatch(cantSleep, /db254434-7019-43cf-9089-ec69be23ec8b/);
 assert.match(cantSleep, /wind down/);
 
 const testDay = fs.readFileSync(path.join(__dirname, "test-anxiety", "index.html"), "utf8");
