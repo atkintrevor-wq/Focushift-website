@@ -1613,7 +1613,7 @@
     home: {
       title: "Home",
       content:
-        "Create my affirmation audio — Choose a focus area, when you'll listen, then answer a few questions to generate personalized affirmation audio. Free includes one short sample; Starter and Creator unlock ongoing creation and voice cloning.\n\n" +
+        "Make your own — Choose a focus area, when you'll listen, then answer a few questions to generate personalized affirmation audio. Starter and Creator unlock ongoing creation and voice cloning.\n\n" +
         "Daily Spark — Tap to play today's short curated affirmation (Starter and Creator).\n\n" +
         "Listen today — Tap to run your saved playlist or library shortcut. Set the target in Account → Preferences.\n\n" +
         "Dashboard — Streak, plays (tap plays to cycle today / week / month / year / total), plan, last played, milestones, and reminders status. Same Firestore fields as the iOS app.\n\n" +
@@ -1685,7 +1685,7 @@
         "• Cloud background tracks — same catalog as App Audio on iOS.\n" +
         "• Preview any track here. Pin to My Audio with Starter or Creator.\n" +
         "• Expand/collapse categories with the chevron on each section.\n" +
-        "• Cards with a blue edge are from the extended cloud catalog.\n" +
+        "" +
         "• Starter and Creator can download a track for offline listening. Downloads stay in this browser until you sign out or the plan no longer includes offline audio.",
     },
   };
@@ -3518,7 +3518,7 @@
     root.innerHTML =
       '<div class="app-shell" style="max-width:28rem;margin:3rem auto;padding:1.5rem;text-align:center;">' +
       "<h1>Focus Shift</h1>" +
-      '<p class="app-muted">Hear a sample, or make one short listen, before you create an account.</p>' +
+      '<p class="app-muted">Listen free — no account needed.</p>' +
       '<button type="button" class="app-btn app-btn-primary" id="listen-first-try">Try it free</button> ' +
       '<button type="button" class="app-btn" id="listen-first-signin">Sign in</button>' +
       '<p class="app-muted" id="listen-first-error"></p>' +
@@ -4259,6 +4259,7 @@
   }
 
   function homePlaysStatsRowHtml(ls) {
+    if (isAnonymousGuest()) return "";
     var periods = ["today", "week", "month", "year", "total"];
     var period = readHomePlaysPeriod();
     var expandedItems = periods
@@ -6451,7 +6452,7 @@
       '      <button type="button" class="playlist-back-arrow-btn" id="btn-playlist-back" hidden aria-label="Back to playlists">←</button>' +
       '      <button type="button" class="app-tab-btn" data-admin-tab="home">Home</button>' +
       "    </div>" +
-      '    <button type="button" class="app-tab-btn" data-admin-tab="library">Library <span class="app-tab-count" id="count-library">0</span></button>' +
+      '    <button type="button" class="app-tab-btn" data-admin-tab="library">My Library</button>' +
       '    <button type="button" class="app-tab-btn" data-admin-tab="playlists">Playlists <span class="app-tab-count" id="count-playlists">0</span></button>' +
       '    <button type="button" class="app-tab-btn" data-admin-tab="voices">Voices</button>' +
       '    <button type="button" class="app-tab-btn" data-admin-tab="audio">Sounds</button>' +
@@ -9879,6 +9880,9 @@
     if (normalized === "account") normalized = "home";
     if (normalized === "app-library") {
       normalized = "library";
+      activeLibraryTab = "app-library";
+    }
+    if (normalized === "library" && isAnonymousGuest() && !(currentScripts || []).length) {
       activeLibraryTab = "app-library";
     }
     activeAdminTab = normalized;
@@ -16388,7 +16392,7 @@
         "    <div>" +
         '      <strong style="font-size:1rem;">Step 1 of 3 — Create your first audio</strong>' +
         '      <p class="app-muted" style="margin:0.3rem 0 0;">Answer a few questions, pick a voice, generate audio, then hear something made for you.' +
-        (isWebFreeTier() ? " Free includes one short sample." : "") +
+        "" +
         "</p>" +
         "    </div>" +
         '    <button type="button" class="app-btn" id="home-first-create-skip" style="flex-shrink:0;">Not now</button>' +
@@ -17153,6 +17157,102 @@
     return rows;
   }
 
+  function browseCatalogTracks() {
+    return (currentPremadeCloud || []).filter(function (p) {
+      return p && p.active !== false;
+    });
+  }
+
+  function todaysPickCardHtml() {
+    if (!window.fsBrowseCatalog) return "";
+    var pick = window.fsBrowseCatalog.todaysPick(browseCatalogTracks(), new Date(), !isWebPaidTierForAI());
+    if (!pick) return "";
+    return (
+      '<div class="app-card app-glass-card" id="home-todays-pick" style="margin:0;padding:0.95rem 0.9rem;">' +
+      '<strong style="font-size:1rem;">Today\'s Pick</strong>' +
+      '<p class="app-muted" style="margin:0.25rem 0 0.65rem;">' +
+      escapeHtml(pick.title || "A free listen") +
+      "</p>" +
+      '<button type="button" class="app-btn app-btn-primary" id="home-todays-pick-play" data-todays-pick="' +
+      escapeHtml(pick.id) +
+      '">Play</button>' +
+      "</div>"
+    );
+  }
+
+  function homeNeedChipsHtml() {
+    if (!window.fsBrowseCatalog) return "";
+    var chips = window.fsBrowseCatalog.homeChips(browseCatalogTracks());
+    if (!chips.length) return "";
+    return (
+      '<div class="app-card app-glass-card" id="home-need-chips" style="margin:0;padding:0.95rem 0.9rem;">' +
+      '<strong style="font-size:1rem;">What do you need right now?</strong>' +
+      '<div class="browse-chip-row">' +
+      chips
+        .map(function (tag) {
+          return (
+            '<button type="button" class="browse-chip" data-browse-tag="' +
+            escapeHtml(tag.slug) +
+            '">' +
+            escapeHtml(tag.label) +
+            "</button>"
+          );
+        })
+        .join("") +
+      "</div></div>"
+    );
+  }
+
+  function makeYourOwnCardHtml() {
+    return (
+      '<div class="app-card app-glass-card" id="home-make-your-own" style="margin:0;padding:0.95rem 0.9rem;">' +
+      '<strong style="font-size:1rem;">Make your own</strong>' +
+      '<p class="app-muted" style="margin:0.25rem 0 0.65rem;">Answer a few questions and hear a listen built around your goal.</p>' +
+      '<button type="button" class="app-btn app-btn-primary" id="home-start-create">Make your own</button>' +
+      "</div>"
+    );
+  }
+
+  function openBrowseTag(slug) {
+    activeBrowseTagSlug = slug || "";
+    activePremadeCategoryId = null;
+    activeLibraryTab = "app-library";
+    activeAdminTab = "library";
+    setAdminTab("library");
+  }
+
+  function bindHomeBrowseControls(displayName) {
+    var pickBtn = document.getElementById("home-todays-pick-play");
+    if (pickBtn) {
+      pickBtn.addEventListener("click", function () {
+        var id = pickBtn.getAttribute("data-todays-pick");
+        var premade = browseCatalogTracks().find(function (p) {
+          return p.id === id;
+        });
+        if (!premade) return;
+        if (premade.accessTier === "paid" && !canAccessCatalogTier("paid")) {
+          promptLockedPremade();
+          return;
+        }
+        markGuestPremadeListenStarted();
+        togglePlayScriptAudio(premadeToScript(premade));
+      });
+    }
+    document.querySelectorAll("[data-browse-tag]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openBrowseTag(btn.getAttribute("data-browse-tag") || "");
+      });
+    });
+  }
+
+  function promptLockedPremade() {
+    if (isAnonymousGuest()) {
+      showGuestAccountPrompt();
+      return;
+    }
+    promptWebPaidUpgrade("Included with a plan");
+  }
+
   function homeSampleRowHtml() {
     var samples = freeHomeSamples();
     if (!samples.length && isNewUserDemo()) {
@@ -17208,6 +17308,7 @@
         var original = btn.textContent;
         btn.disabled = true;
         btn.textContent = "Loading…";
+        markGuestPremadeListenStarted();
         togglePlayScriptAudio(premadeToScript(premade));
         var started = Date.now();
         var timer = setInterval(function () {
@@ -17271,6 +17372,50 @@
     newUserStarter.step = 1;
     newUserStarter.firstName = String(displayName || "").split(" ")[0] || "";
     renderNewUserStarter(displayName);
+  }
+
+  function markGuestPremadeListenStarted() {
+    firstGuestListenStarted = true;
+  }
+
+  function maybeOfferStarterAfterListen() {
+    if (!firstGuestListenStarted) return;
+    if (pendingDeepLinkTrackId) return;
+    if (newUserStarter.active || newUserStarter.generating) return;
+    if ((currentScripts || []).length) return;
+    try {
+      if (localStorage.getItem("focusshiftNewUserStarterDone") === "1") return;
+      if (localStorage.getItem("focusshiftAfterListenStarterDismissed") === "1") return;
+    } catch (_e) {}
+    if (document.getElementById("after-listen-starter")) return;
+    var card = document.createElement("div");
+    card.id = "after-listen-starter";
+    card.className = "app-card app-glass-card after-listen-starter";
+    card.innerHTML =
+      '<div style="display:flex;justify-content:space-between;gap:0.6rem;align-items:flex-start;">' +
+      "<div><strong>Make your own</strong>" +
+      '<p class="app-muted" style="margin:0.3rem 0 0;">Want a listen built around your goal? You can do that next.</p></div>' +
+      '<button type="button" class="app-btn" id="after-listen-starter-dismiss">Not now</button>' +
+      "</div>" +
+      '<div style="margin-top:0.7rem;"><button type="button" class="app-btn app-btn-primary" id="after-listen-starter-start">Make your own</button></div>';
+    var host = document.getElementById("home-flow") || document.body;
+    host.insertBefore(card, host.firstChild);
+    var dismiss = document.getElementById("after-listen-starter-dismiss");
+    if (dismiss) {
+      dismiss.addEventListener("click", function () {
+        try {
+          localStorage.setItem("focusshiftAfterListenStarterDismissed", "1");
+        } catch (_e2) {}
+        card.remove();
+      });
+    }
+    var start = document.getElementById("after-listen-starter-start");
+    if (start) {
+      start.addEventListener("click", function () {
+        card.remove();
+        maybeStartNewUserStarter((currentUser && currentUser.displayName) || "");
+      });
+    }
   }
 
   function renderNewUserStarter(displayName) {
@@ -17398,17 +17543,10 @@
       var listenSub = escapeHtml(listenTodaySubtitleWeb(ls));
       el.innerHTML =
         '<div style="display:flex;flex-direction:column;gap:0.65rem;">' +
+        todaysPickCardHtml() +
+        homeNeedChipsHtml() +
         homeSampleRowHtml() +
-        firstCreateHearHomeCardHtml() +
-        '  <div class="app-card app-glass-card" style="margin:0;padding:0.95rem 0.9rem;">' +
-        '    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">' +
-        "      <div>" +
-        '        <strong style="font-size:1rem;">Create my affirmation audio</strong>' +
-        '        <p class="app-muted" style="margin:0.25rem 0 0;">Quick start with taps, or write your own answers. You\'ll choose when you listen — before, during, or after.</p>' +
-        "      </div>" +
-        "    </div>" +
-        '    <div style="margin-top:0.75rem;"><button type="button" class="app-btn app-btn-primary" id="home-start-create">Create my affirmation audio</button></div>' +
-        "  </div>" +
+        makeYourOwnCardHtml() +
         '  <div class="app-card app-glass-card home-action-buttons-card">' +
         '    <div class="home-action-buttons-grid">' +
         '    <button type="button" class="home-daily-spark-row" id="home-daily-spark-row">' +
@@ -17441,14 +17579,12 @@
         "  </div>" +
         buildHomeDashboardCardHtml(ls) +
         "</div>";
-      bindFirstCreateHearHomeCard(displayName);
+      bindHomeBrowseControls(displayName);
       bindHomeSampleRow();
-      maybeStartNewUserStarter(displayName);
       var startBtn = document.getElementById("home-start-create");
       if (startBtn) {
         startBtn.addEventListener("click", function () {
-          if (!requireWebCreateOrTaste()) return;
-          setHomeFlowStep("path", displayName);
+          maybeStartNewUserStarter(displayName);
         });
       }
       if (isWebPaidTierForAI()) {
@@ -18629,7 +18765,7 @@
       : '<p class="app-muted premade-category-empty">No premade scripts in this category yet.</p>';
     return (
       '<div class="premade-category-detail">' +
-      '  <p class="app-muted catalog-legend">Cards with a blue edge are from the extended catalog.</p>' +
+      '  <h2 class="premade-group-heading">' + escapeHtml(categoryName || "App Library") + "</h2>" +
       '  <div class="premade-category-detail-cards">' +
       cardsHtml +
       "  </div>" +
@@ -20625,6 +20761,8 @@
   var pendingDeepLinkTrackId = "";
   var pendingDeepLinkTrack = null;
   var pendingDeepLinkAutoPlay = false;
+  var activeBrowseTagSlug = "";
+  var firstGuestListenStarted = false;
 
   function isAnonymousGuest() {
     var user = currentUser || (auth && auth.currentUser);
@@ -22212,6 +22350,7 @@
     activeAudio = null;
     activeAudioScriptId = null;
     activeVoicePreviewId = "";
+    maybeOfferStarterAfterListen();
     if (resetQueue) {
       activePlaylistQueue = [];
       activePlaylistIndex = -1;
@@ -22478,6 +22617,7 @@
     activeAudio.addEventListener("ended", function () {
       considerFeltLikeMePrompt(activeAudioScriptId, activeAudioTitle);
       considerTrackPackPaywallAfterFirstListen(activeAudioScriptId);
+      maybeOfferStarterAfterListen();
       if (typeof onEnded === "function") {
         onEnded();
       } else {
@@ -24508,7 +24648,7 @@
       "</div>" +
       '<div class="app-card-meta-row">' +
       '<div class="app-card-meta">' +
-      escapeHtml(p.description || "No description") +
+      escapeHtml(p.description || "") +
       "</div>" +
       (hideCategoryChip
         ? ""
@@ -24533,10 +24673,18 @@
       btn.addEventListener("click", function () {
         var action = btn.getAttribute("data-premade-action");
         var pid = btn.getAttribute("data-premade-id");
-        var premade = currentPremade.find(function (x) {
-          return x.id === pid;
-        });
+        var premade =
+          currentPremade.find(function (x) {
+            return x.id === pid;
+          }) ||
+          browseCatalogTracks().find(function (x) {
+            return x.id === pid;
+          });
         if (!premade) return;
+        if (action === "play" && premade.accessTier === "paid" && !canAccessCatalogTier("paid")) {
+          promptLockedPremade();
+          return;
+        }
         if (action === "toggle-text") {
           expandedPremadeTextById[premade.id] = expandedPremadeTextById[premade.id] !== true;
           renderPremade();
@@ -24576,6 +24724,7 @@
               btn.disabled = false;
             });
         } else if (action === "play") {
+          markGuestPremadeListenStarted();
           togglePlayScriptAudio(premadeToScript(premade));
         } else if (action === "download-audio") {
           runAdminAudioFileDownload(btn, premade.audioURL, premade.title);
@@ -24710,12 +24859,118 @@
       return;
     }
 
-    if (hasSearch && !activePremadeCategoryId) {
+    if (hasSearch && !activePremadeCategoryId && !activeBrowseTagSlug) {
       finishListHtml(premadeSearchResultsListHtml(grouped));
       return;
     }
 
+    if (window.fsBrowseCatalog && browseCatalogTracks().some(function (p) { return (p.browseTags || []).length; })) {
+      if (activeBrowseTagSlug) {
+        finishListHtml(browseTagDetailHtml(activeBrowseTagSlug));
+        bindBrowseHubActions();
+        return;
+      }
+      if (!activePremadeCategoryId) {
+        finishListHtml(browseHubHtml());
+        bindBrowseHubActions();
+        return;
+      }
+    }
+
     finishListHtml(premadeCategoryListHtml(grouped));
+  }
+
+  function browseHubHtml() {
+    var tracks = browseCatalogTracks();
+    var lenses = window.fsBrowseCatalog.visibleLenses(tracks);
+    if (!lenses.length) return premadeCategoryListHtml(groupPremadesByLibraryCategory(filterPremadesByCatalogAccess(currentPremade)));
+    return (
+      '<div class="browse-hub">' +
+      lenses
+        .map(function (lens) {
+          return (
+            '<section class="browse-lens"><h2 class="premade-group-heading">' +
+            escapeHtml(lens.label) +
+            "</h2><div class=\"browse-chip-row\">" +
+            lens.tiles
+              .map(function (tile) {
+                return (
+                  '<button type="button" class="browse-chip" data-browse-tag="' +
+                  escapeHtml(tile.tag.slug) +
+                  '">' +
+                  escapeHtml(tile.tag.label) +
+                  " <span class=\"app-muted\">" +
+                  tile.trackCount +
+                  "</span></button>"
+                );
+              })
+              .join("") +
+            "</div></section>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function browseTagDetailHtml(slug) {
+    var label = window.fsBrowseCatalog.labelFor(slug);
+    var tracks = window.fsBrowseCatalog.sortFreeFirst(window.fsBrowseCatalog.tracksForSlug(browseCatalogTracks(), slug));
+    var rows = tracks
+      .map(function (p) {
+        var locked = p.accessTier === "paid" && !canAccessCatalogTier("paid");
+        var desc = (p.description && String(p.description).trim()) || "";
+        return (
+          '<article class="app-card browse-track-card' +
+          (locked ? " is-locked" : "") +
+          '">' +
+          "<h3>" +
+          escapeHtml(p.title || "Untitled") +
+          "</h3>" +
+          (desc ? '<p class="app-muted">' + escapeHtml(desc) + "</p>" : "") +
+          (locked
+            ? '<p class="browse-locked-label">Included with a plan</p>' +
+              '<button type="button" class="app-btn" data-locked-premade="' +
+              escapeHtml(p.id) +
+              '">Included with a plan</button>'
+            : '<button type="button" class="app-btn app-btn-primary" data-premade-action="play" data-premade-id="' +
+              escapeHtml(p.id) +
+              '">Play</button>') +
+          "</article>"
+        );
+      })
+      .join("");
+    return (
+      '<div class="browse-tag-detail">' +
+      '<button type="button" class="app-btn app-btn-ghost" id="browse-tag-back">← Browse</button>' +
+      '<h2 class="premade-group-heading">' +
+      escapeHtml(label) +
+      "</h2>" +
+      (rows || '<p class="app-muted">No tracks in this group yet.</p>') +
+      "</div>"
+    );
+  }
+
+  function bindBrowseHubActions() {
+    document.querySelectorAll("[data-browse-tag]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activeBrowseTagSlug = btn.getAttribute("data-browse-tag") || "";
+        renderPremade();
+      });
+    });
+    var back = document.getElementById("browse-tag-back");
+    if (back) {
+      back.addEventListener("click", function () {
+        activeBrowseTagSlug = "";
+        renderPremade();
+      });
+    }
+    document.querySelectorAll("[data-locked-premade]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        promptLockedPremade();
+      });
+    });
+    bindPremadeCardActions();
   }
 
   function subscribeCatalogCategories() {
@@ -24802,6 +25057,7 @@
       scriptText: data.scriptText || "",
       audioURL: (data.audioURL && String(data.audioURL).trim()) || "",
       accessTier: premadeAccessTierFromData(data),
+      browseTags: window.fsBrowseCatalog ? window.fsBrowseCatalog.decodeTags(data.browseTags) : [],
       isCloudCatalog: true,
       storagePath: data.storagePath || "",
       voiceID: (data.voiceID && String(data.voiceID).trim()) || "",
