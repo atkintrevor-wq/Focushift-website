@@ -31,7 +31,7 @@
       <p class="share-listen-kicker" id="share-kicker">Shared track</p>
       <h1 id="share-title">A track was shared with you</h1>
       <p class="share-listen-sender" id="share-sender" hidden></p>
-      <p id="share-lead">Tap Play to listen. You can save it to your library if you want to keep it.</p>
+      <p id="share-lead">Sign in to listen and save this track to My Library.</p>
 
       <div class="share-listen-player" id="share-player" hidden>
         <button type="button" class="share-listen-play" id="share-play" aria-label="Play">Play</button>
@@ -49,20 +49,20 @@
         <audio id="share-audio" preload="metadata" playsinline></audio>
       </div>
 
-      <div class="share-listen-signin" id="share-signin" hidden>
-        <p id="share-signin-copy">Sign in to listen to this track.</p>
+      <div class="share-listen-signin" id="share-signin">
+        <p id="share-signin-copy" hidden></p>
         <a class="btn btn-primary btn-primary--glow share-listen-wide" id="share-signin-btn" href="/login/">Sign in to listen</a>
       </div>
 
       <div class="share-fallback-actions share-listen-actions">
-        <a class="btn btn-primary btn-primary--glow share-listen-wide" id="share-save" href="/login/">Save to my library</a>
+        <a class="btn btn-secondary share-listen-wide" id="share-save" href="/login/">Save to my library</a>
         <a class="btn btn-secondary share-listen-wide" id="share-open-app" href="#" hidden>Open in app</a>
         <a class="btn btn-secondary share-listen-wide" id="share-app-store" href="https://apps.apple.com/app/id6759357294" target="_blank" rel="noopener noreferrer">App Store</a>
         <a class="btn btn-secondary share-listen-wide" id="share-play-store" href="https://play.google.com/store/apps/details?id=com.focushift.app" target="_blank" rel="noopener noreferrer">Google Play</a>
       </div>
       <p><a class="secondary" href="/">Focus Shift home</a></p>
       <p class="note" id="platform-note">
-        Play here in the browser. Save to my library if you want this track on your account. Get the app from the App Store or Google Play if you prefer to listen there.
+        Sign in on the web to add this track to My Library. On iPhone, get the app from the App Store. On Android, Google Play keeps this link so the app can open it after install.
       </p>
     </div>
   </main>
@@ -70,6 +70,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
   <script src="/js/firebase-config.js"></script>
-  <script src="/js/share-listen.js?v=1"></script>
+  <script src="/js/share-listen.js?v=2"></script>
 </body>
 </html>

@@ -85,9 +85,15 @@
   function callShareFn(name, payload) {
     var fns = functionsClient();
     if (!fns) return Promise.reject(new Error("functions-unavailable"));
-    return fns.httpsCallable(name)(payload).then(function (res) {
+    var call = fns.httpsCallable(name)(payload).then(function (res) {
       return (res && res.data) || {};
     });
+    var timeout = new Promise(function (_resolve, reject) {
+      setTimeout(function () {
+        reject(new Error("functions-unavailable"));
+      }, 8000);
+    });
+    return Promise.race([call, timeout]);
   }
 
   function isMissingFunction(err) {
@@ -132,7 +138,16 @@
     if (playerWrap) playerWrap.hidden = true;
     if (!signInWrap) return;
     signInWrap.hidden = false;
-    if (copy) setText("share-signin-copy", copy);
+    var copyEl = document.getElementById("share-signin-copy");
+    if (copyEl) {
+      if (copy) {
+        copyEl.hidden = false;
+        copyEl.textContent = copy;
+      } else {
+        copyEl.hidden = true;
+        copyEl.textContent = "";
+      }
+    }
     var btn = document.getElementById("share-signin-btn");
     if (btn) btn.href = loginUrl(shareToken);
   }
@@ -283,6 +298,16 @@
     }
     if (audioUrl) {
       setText("share-lead", "Tap Play to listen. You can save it to your library if you want to keep it.");
+      var note = document.getElementById("platform-note");
+      if (note) {
+        note.textContent =
+          "Play here in the browser. Save to my library if you want this track on your account. Get the app from the App Store or Google Play if you prefer to listen there.";
+      }
+      var saveBtn = document.getElementById("share-save");
+      if (saveBtn) {
+        saveBtn.classList.remove("btn-secondary");
+        saveBtn.classList.add("btn-primary", "btn-primary--glow");
+      }
       showPlayer(audioUrl, publicShare.durationSec);
       return Promise.resolve();
     }
@@ -327,6 +352,7 @@
     if (!shareToken) {
       setText("share-title", "This share link is missing");
       setText("share-lead", "Open the link from your message or email. It should look like focusshift.app/s/…");
+      if (signInWrap) signInWrap.hidden = true;
       var saveBtn = document.getElementById("share-save");
       if (saveBtn) saveBtn.href = "/login/";
       return;
