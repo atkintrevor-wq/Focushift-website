@@ -6705,6 +6705,39 @@ html.fs-app[data-app-theme="light"] .home-action-buttons-card.app-glass-card {
 .account-track-packs {
   margin-top: 0.85rem;
 }
+.browse-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+.browse-chip {
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  background: rgba(15, 23, 42, 0.04);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}
+.premade-group-heading {
+  margin: 0.35rem 0 0.7rem;
+  font-size: 1.15rem;
+}
+.browse-track-card {
+  margin: 0 0 0.65rem;
+  padding: 0.85rem 0.9rem;
+}
+.browse-track-card.is-locked {
+  opacity: 0.92;
+}
+.browse-locked-label {
+  margin: 0.35rem 0;
+  font-weight: 600;
+}
+.after-listen-starter {
+  margin: 0 0 0.75rem;
+  padding: 0.9rem;
+}
 .app-banner-host {
   z-index: 14200;
 }
