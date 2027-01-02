@@ -1,3 +1,4 @@
-# Keep the share token on the landing page. A rewrite to the .html file was
-# turning into a redirect that dropped /s/…, so sign-in never reached Add to My Library.
-/s/:token /share-link-fallback?share=:token 302
+# Serve the share landing page at /s/<token> so the address bar keeps the token.
+# Pages Functions also handle /s/* and fill Open Graph tags when getPublicShare is live.
+# A 302 to /share-link-fallback dropped the path on some clients; keep a 200 rewrite as backup.
+/s/:token /share-link-fallback.html 200

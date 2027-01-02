@@ -145,6 +145,8 @@
   var freeUsageReady = false;
   /** Pending share invite token from ?share= or /s/ redirect. */
   var pendingShareClaimToken = null;
+  /** App Library track id from ?track= share links. */
+  var pendingAppLibraryTrackId = null;
   /** Invite already shown in the claim dialog, used to overlap the roster reads. */
   var pendingShareClaimInvite = null;
   var shareClaimInFlight = false;
@@ -3252,10 +3254,21 @@
   function renderListenFirstWelcome() {
     logFunnel("welcome_view");
     listenFirstHoldWelcome = true;
+    var pendingShareOnWelcome = parseShareTokenFromLocation() || readPersistedPendingShareToken();
+    if (pendingShareOnWelcome) persistPendingShareToken(pendingShareOnWelcome);
+    var pendingTrackOnWelcome = parseAppLibraryTrackIdFromLocation();
+    if (pendingTrackOnWelcome) pendingAppLibraryTrackId = pendingTrackOnWelcome;
+    var welcomeCopy = pendingShareOnWelcome
+      ? "Someone sent you a track. Sign in to save it to your library, or go back to the share link to listen in the browser."
+      : pendingTrackOnWelcome
+        ? "Someone sent you an App Library track. Sign in or try it free to open it."
+        : "Hear a sample, or make one short listen, before you create an account.";
     root.innerHTML =
       '<div class="app-shell" style="max-width:28rem;margin:3rem auto;padding:1.5rem;text-align:center;">' +
       "<h1>Focus Shift</h1>" +
-      '<p class="app-muted">Hear a sample, or make one short listen, before you create an account.</p>' +
+      '<p class="app-muted">' +
+      welcomeCopy +
+      "</p>" +
       '<button type="button" class="app-btn app-btn-primary" id="listen-first-try">Try it free</button> ' +
       '<button type="button" class="app-btn" id="listen-first-signin">Sign in</button>' +
       '<p class="app-muted" id="listen-first-error"></p>' +
@@ -6731,6 +6744,7 @@
       '  <div class="mini-player-inner">' +
       '    <div id="mini-player-title" class="mini-player-title">Nothing playing</div>' +
       '    <div class="mini-player-controls">' +
+      '      <button type="button" id="mini-player-share" class="app-btn app-btn-secondary mini-player-share-btn" hidden>Share with my team or clients</button>' +
       '      <button type="button" id="mini-player-toggle" class="mini-player-icon-btn" disabled aria-label="Play">' +
       '<span class="mini-player-toggle-icon">' +
       '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' +
@@ -6745,6 +6759,33 @@
       '      <button type="button" id="mini-player-vol-up" class="mini-player-step-btn" aria-label="Volume up">+</button>' +
       "    </div>" +
       '    <div id="mini-player-time" class="mini-player-time">—</div>' +
+      "  </div>" +
+      "</div>" +
+      '<div id="share-panel-backdrop" class="app-modal-backdrop" hidden>' +
+      '  <div class="app-modal share-panel-modal" role="dialog" aria-modal="true" aria-labelledby="share-panel-title">' +
+      '    <h3 id="share-panel-title">Share with my team or clients</h3>' +
+      '    <p class="app-muted" id="share-panel-lede" style="margin-top:0;">Send this track. One link can go to a whole team or several clients.</p>' +
+      '    <label class="share-panel-label" for="share-panel-message">Message</label>' +
+      '    <textarea id="share-panel-message" class="share-panel-message" rows="4"></textarea>' +
+      '    <p class="share-panel-link app-muted" id="share-panel-link"></p>' +
+      '    <div class="share-panel-actions">' +
+      '      <button type="button" class="app-btn app-btn-primary" id="share-panel-copy-link">Copy link</button>' +
+      '      <button type="button" class="app-btn app-btn-secondary" id="share-panel-copy-message">Copy message</button>' +
+      '      <button type="button" class="app-btn app-btn-secondary" id="share-panel-native-share" hidden>Share</button>' +
+      '      <button type="button" class="app-btn app-btn-secondary" id="share-panel-qr-toggle">Show QR code</button>' +
+      "    </div>" +
+      '    <div id="share-panel-qr-wrap" class="share-panel-qr-wrap" hidden>' +
+      '      <img id="share-panel-qr" class="share-panel-qr" alt="QR code for this share link" />' +
+      "    </div>" +
+      '    <label class="share-panel-toggle" id="share-panel-require-wrap">' +
+      '      <input type="checkbox" id="share-panel-require-signin" />' +
+      "      <span>Ask listeners to sign in before they can play</span>" +
+      "    </label>" +
+      '    <p class="app-muted share-panel-hint" id="share-panel-hint">Listeners can play in the browser with no account. Saving to a library still uses a free account.</p>' +
+      '    <p id="share-panel-status" class="app-inline-msg" role="status" hidden></p>' +
+      '    <div class="app-modal-actions">' +
+      '      <button type="button" class="app-btn app-btn-primary" id="share-panel-close">Done</button>' +
+      "    </div>" +
       "  </div>" +
       "</div>" +
       '<div id="listen-today-backdrop" class="app-modal-backdrop" hidden>' +
@@ -7474,6 +7515,7 @@
       openAccountDevicesModal();
     });
     bindShareClaimModal();
+    bindSharePanel();
     document.getElementById("account-refresh-library-stats").addEventListener("click", function () {
       refreshAccountInsightsFromCloud().then(function () {
         setAccountMessage("Usage and library statistics refreshed.", "success");
@@ -7730,6 +7772,12 @@
         rerenderMyLibraryCardsIfNeeded();
         renderSelectedPlaylistDetail();
         refreshHomeDailySparkTransportIfVisible();
+      });
+    }
+    var miniPlayerShareBtn = document.getElementById("mini-player-share");
+    if (miniPlayerShareBtn) {
+      miniPlayerShareBtn.addEventListener("click", function () {
+        shareCurrentPlayerTrack();
       });
     }
     (function bindMiniPlayerVolume() {
@@ -14425,6 +14473,49 @@
     return null;
   }
 
+  function parseAppLibraryTrackIdFromLocation() {
+    try {
+      var params = new URLSearchParams(window.location.search || "");
+      var fromQuery = (params.get("track") || "").trim();
+      if (fromQuery) return fromQuery;
+    } catch (_e) {}
+    return pendingAppLibraryTrackId;
+  }
+
+  function clearTrackIdFromLocation() {
+    try {
+      var params = new URLSearchParams(window.location.search || "");
+      if (!params.has("track")) return;
+      params.delete("track");
+      var qs = params.toString();
+      var path = window.location.pathname + (qs ? "?" + qs : "") + (window.location.hash || "");
+      window.history.replaceState({}, "", path);
+    } catch (_e2) {}
+  }
+
+  function maybeOpenPendingAppLibraryTrack() {
+    var trackId = parseAppLibraryTrackIdFromLocation();
+    if (!trackId || !premadeCloudSnapshotReceived) return;
+    var premade = (currentPremade || []).find(function (p) {
+      return p.id === trackId;
+    });
+    pendingAppLibraryTrackId = null;
+    clearTrackIdFromLocation();
+    if (!premade) {
+      setMessage("That App Library track is not available.", "error");
+      return;
+    }
+    var cid = (premade.categoryID || "").trim();
+    var grouped = groupPremadesByLibraryCategory(filterPremadesByCatalogAccess(currentPremade));
+    activeLibraryTab = "app-library";
+    activePremadeCategoryId = grouped.byId[cid] ? cid : "__other__";
+    scrollPremadeIdIntoView = premade.id;
+    setPremadeCardAudioControlsExpanded(premade.id, true);
+    setAdminTab("library");
+    renderLibrarySubtab();
+    renderPremade();
+  }
+
   function clearShareTokenFromLocation() {
     try {
       var params = new URLSearchParams(window.location.search || "");
@@ -15063,6 +15154,215 @@
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
   }
 
+  var sharePanelState = {
+    link: "",
+    token: "",
+    kind: "invite",
+    title: "",
+  };
+
+  function shareSenderFirstName() {
+    var full = resolveDisplayNameForScript("") || "";
+    var first = homeFirstName(full);
+    return first || "Someone";
+  }
+
+  function defaultShareMessage(title, link) {
+    return (
+      shareSenderFirstName() +
+      " made you a track: " +
+      (title || "a track") +
+      ". Tap to listen: " +
+      link
+    );
+  }
+
+  function catalogShareLink(trackId) {
+    return "https://focusshift.app/app/?track=" + encodeURIComponent(trackId);
+  }
+
+  function setSharePanelStatus(text, kind) {
+    var el = document.getElementById("share-panel-status");
+    if (!el) return;
+    if (!text) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+    el.className = "app-inline-msg" + (kind ? " " + kind : "");
+  }
+
+  function copyShareText(text, okMessage) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(text).then(function () {
+        setSharePanelStatus(okMessage, "success");
+      });
+    }
+    window.prompt("Copy this text:", text);
+    setSharePanelStatus(okMessage, "success");
+    return Promise.resolve();
+  }
+
+  function renderSharePanelQr(link) {
+    var img = document.getElementById("share-panel-qr");
+    if (!img || typeof qrcode !== "function") return;
+    try {
+      var qr = qrcode(0, "M");
+      qr.addData(link);
+      qr.make();
+      img.src = qr.createDataURL(6, 8);
+    } catch (_e) {
+      setSharePanelStatus("Could not draw the QR code.", "error");
+    }
+  }
+
+  function closeSharePanel() {
+    var bd = document.getElementById("share-panel-backdrop");
+    if (bd) bd.hidden = true;
+    unlockAppBodyScroll();
+  }
+
+  function openSharePanel(opts) {
+    opts = opts || {};
+    var bd = document.getElementById("share-panel-backdrop");
+    if (!bd) return;
+    sharePanelState.link = opts.link || "";
+    sharePanelState.token = opts.token || "";
+    sharePanelState.kind = opts.kind || "invite";
+    sharePanelState.title = opts.title || "a track";
+    var messageEl = document.getElementById("share-panel-message");
+    var linkEl = document.getElementById("share-panel-link");
+    var requireWrap = document.getElementById("share-panel-require-wrap");
+    var requireEl = document.getElementById("share-panel-require-signin");
+    var hintEl = document.getElementById("share-panel-hint");
+    var qrWrap = document.getElementById("share-panel-qr-wrap");
+    var qrToggle = document.getElementById("share-panel-qr-toggle");
+    var nativeBtn = document.getElementById("share-panel-native-share");
+    if (messageEl) messageEl.value = defaultShareMessage(sharePanelState.title, sharePanelState.link);
+    if (linkEl) linkEl.textContent = sharePanelState.link;
+    if (qrWrap) qrWrap.hidden = true;
+    if (qrToggle) qrToggle.textContent = "Show QR code";
+    if (nativeBtn) nativeBtn.hidden = !(navigator.share && typeof navigator.share === "function");
+    var isCatalog = sharePanelState.kind === "catalog";
+    if (requireWrap) requireWrap.hidden = isCatalog;
+    if (requireEl) requireEl.checked = !!opts.requireSignIn;
+    if (hintEl) {
+      hintEl.textContent = isCatalog
+        ? "This App Library link opens the track in the web app."
+        : "Listeners can play in the browser with no account. Saving to a library still uses a free account.";
+    }
+    setSharePanelStatus("", "");
+    bd.hidden = false;
+    lockAppBodyScroll();
+  }
+
+  function bindSharePanel() {
+    var closeBtn = document.getElementById("share-panel-close");
+    var copyLink = document.getElementById("share-panel-copy-link");
+    var copyMessage = document.getElementById("share-panel-copy-message");
+    var nativeBtn = document.getElementById("share-panel-native-share");
+    var qrToggle = document.getElementById("share-panel-qr-toggle");
+    var requireEl = document.getElementById("share-panel-require-signin");
+    var backdrop = document.getElementById("share-panel-backdrop");
+    if (closeBtn) closeBtn.addEventListener("click", closeSharePanel);
+    if (copyLink) {
+      copyLink.addEventListener("click", function () {
+        copyShareText(sharePanelState.link, "Link copied.");
+      });
+    }
+    if (copyMessage) {
+      copyMessage.addEventListener("click", function () {
+        var messageEl = document.getElementById("share-panel-message");
+        copyShareText((messageEl && messageEl.value) || sharePanelState.link, "Message copied.");
+      });
+    }
+    if (nativeBtn) {
+      nativeBtn.addEventListener("click", function () {
+        var messageEl = document.getElementById("share-panel-message");
+        var text = (messageEl && messageEl.value) || sharePanelState.link;
+        navigator
+          .share({ title: sharePanelState.title || "Focus Shift", text: text, url: sharePanelState.link })
+          .catch(function () {});
+      });
+    }
+    if (qrToggle) {
+      qrToggle.addEventListener("click", function () {
+        var qrWrap = document.getElementById("share-panel-qr-wrap");
+        if (!qrWrap) return;
+        var show = qrWrap.hidden;
+        qrWrap.hidden = !show;
+        qrToggle.textContent = show ? "Hide QR code" : "Show QR code";
+        if (show) renderSharePanelQr(sharePanelState.link);
+      });
+    }
+    if (requireEl) {
+      requireEl.addEventListener("change", function () {
+        if (!sharePanelState.token || sharePanelState.kind !== "invite" || !currentUser) return;
+        db.collection("shareInvites")
+          .doc(sharePanelState.token)
+          .set({ requireSignIn: !!requireEl.checked }, { merge: true })
+          .then(function () {
+            setSharePanelStatus(
+              requireEl.checked
+                ? "Listeners will need to sign in before they can play."
+                : "Listeners can play without an account.",
+              "success"
+            );
+          })
+          .catch(function (e) {
+            setSharePanelStatus((e && e.message) || "Could not update this setting.", "error");
+          });
+      });
+    }
+    if (backdrop) {
+      backdrop.addEventListener("click", function (ev) {
+        if (ev.target && ev.target.id === "share-panel-backdrop") closeSharePanel();
+      });
+    }
+  }
+
+  function sharePremadeTrack(premade) {
+    if (!premade || !premade.id) return;
+    if (!currentUser || !currentUser.uid) {
+      setMessage("Sign in to share.", "error");
+      return;
+    }
+    if (!isWebCreatorTier()) {
+      setMessage("Sharing is available on the Creator or Pro plan.", "info");
+      return;
+    }
+    openSharePanel({
+      kind: "catalog",
+      title: premade.title || "a track",
+      link: catalogShareLink(premade.id),
+    });
+  }
+
+  function shareCurrentPlayerTrack() {
+    var id = (activeAudioScriptId && String(activeAudioScriptId)) || "";
+    if (!id) {
+      setMessage("Play a track first, then share it.", "info");
+      return;
+    }
+    var script = (currentScripts || []).find(function (s) {
+      return s.id === id;
+    });
+    if (script && !scriptIsSharedListenOnly(script)) {
+      shareAudioFromScript(script);
+      return;
+    }
+    var premade = (currentPremade || []).find(function (p) {
+      return p.id === id;
+    });
+    if (premade) {
+      sharePremadeTrack(premade);
+      return;
+    }
+    setMessage("This track cannot be shared from the player.", "info");
+  }
+
   /**
    * Creator-only: writes `shareInvites/{token}` + `users/{uid}/outgoingShares/{token}` like iOS `AudioShareService`.
    * Recipients open `https://focusshift.app/s/{token}` in the app (or web when claim UI exists).
@@ -15092,22 +15392,34 @@
           }
         });
         if (existingForScript) {
-          var existingLink = SHARE_UNIVERSAL_LINK_ORIGIN + existingForScript.id;
-          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-            return navigator.clipboard.writeText(existingLink).then(function () {
-              setMessage(
-                "Share link copied (reused existing link for this audio).",
-                "success"
-              );
+          var token = existingForScript.id;
+          var existingLink = SHARE_UNIVERSAL_LINK_ORIGIN + token;
+          return db
+            .collection("shareInvites")
+            .doc(token)
+            .get()
+            .then(function (inviteSnap) {
+              var invite = (inviteSnap.exists && inviteSnap.data()) || {};
+              openSharePanel({
+                kind: "invite",
+                token: token,
+                title: (script && script.title) || invite.title || "a track",
+                link: existingLink,
+                requireSignIn: invite.requireSignIn === true,
+              });
+            })
+            .catch(function () {
+              openSharePanel({
+                kind: "invite",
+                token: token,
+                title: (script && script.title) || "a track",
+                link: existingLink,
+              });
             });
-          }
-          window.prompt("Copy this share link:", existingLink);
-          setMessage("Share link ready.", "success");
-          return;
         }
         if (snap.size >= outgoingCap) {
           setMessage(
-            "You’ve reached the maximum number of active shares. Deactivate an old share in Account → Sharing management and try again.",
+            "You’ve reached the maximum number of active shares. Deactivate an old share in Account → Shared listeners and try again.",
             "error"
           );
           return;
@@ -15163,6 +15475,7 @@
             backgroundID: script.backgroundID || "",
             createdAt: firebase.firestore.FieldValue.serverTimestamp(),
             active: true,
+            requireSignIn: false,
           });
           batch.set(outRef, {
             createdAt: firebase.firestore.FieldValue.serverTimestamp(),
@@ -15172,18 +15485,13 @@
           batch
             .commit()
             .then(function () {
-              var link = SHARE_UNIVERSAL_LINK_ORIGIN + token;
-              if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-                return navigator.clipboard.writeText(link).then(function () {
-                  setMessage(
-                    "Share link copied. Recipients sign in on iPhone, iPad, or the web app and open the link to add this audio to My Library.",
-                    "success"
-                  );
-                });
-              }
-              window.prompt("Copy this share link:", link);
-              setMessage("Share link created.", "success");
-              return Promise.resolve();
+              openSharePanel({
+                kind: "invite",
+                token: token,
+                title: script.title || "a track",
+                link: SHARE_UNIVERSAL_LINK_ORIGIN + token,
+                requireSignIn: false,
+              });
             })
             .catch(function (e) {
               setMessage((e && e.message) || "Could not create share link.", "error");
@@ -18639,8 +18947,17 @@
     activeBackgroundAudioTask = null;
     if (success) {
       pendingReadyWork = { kind: "audio", scriptId: script.id };
-      showAppBanner("Audio Generated", "Your audio was generated and saved.", "success", { duration: 4500 });
       var ready = (currentScripts || []).find(function (s) { return s.id === script.id; }) || script;
+      if (isWebCreatorTier()) {
+        showAppBanner("Your track is ready", "Share with my team or clients", "success", {
+          duration: 10000,
+          onTap: function () {
+            shareAudioFromScript(ready);
+          },
+        });
+      } else {
+        showAppBanner("Audio Generated", "Your audio was generated and saved.", "success", { duration: 4500 });
+      }
       autoPlayFirstPersonalIfReady(ready);
       if (newUserStarter.generating) {
         newUserStarter.generating = false;
@@ -19766,10 +20083,9 @@
     }
 
     var shareBtnHtml = showShareLink
-      ? '<button type="button" class="app-btn app-btn-secondary library-script-share-btn script-card-toolbar-icon-btn" data-action="share-audio" data-script-id="' +
+      ? '<button type="button" class="app-btn app-btn-secondary library-script-share-btn" data-action="share-audio" data-script-id="' +
         escapeHtml(script.id) +
-        '" title="Creator: share listen link" aria-label="Share listen link">' +
-        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></button>'
+        '" title="Share with my team or clients" aria-label="Share with my team or clients">Share with my team or clients</button>'
       : "";
     var downloadBtnHtml =
       adminModeEnabled && hasAudio
@@ -22335,6 +22651,7 @@
     var stopEl = document.getElementById("mini-player-stop");
     var iconWrap = toggleEl ? toggleEl.querySelector(".mini-player-toggle-icon") : null;
     var timeEl = document.getElementById("mini-player-time");
+    var shareEl = document.getElementById("mini-player-share");
     syncMiniPlayerVolumeUi();
     if (!activeAudio) {
       shell.classList.add("mini-player-is-idle");
@@ -22345,11 +22662,13 @@
         if (iconWrap) iconWrap.innerHTML = MINI_PLAYER_PLAY_SVG;
       }
       if (stopEl) stopEl.disabled = true;
+      if (shareEl) shareEl.hidden = true;
       if (timeEl) timeEl.textContent = "—";
       return;
     }
     shell.classList.remove("mini-player-is-idle");
     if (stopEl) stopEl.disabled = false;
+    if (shareEl) shareEl.hidden = !isWebCreatorTier();
     if (titleEl) titleEl.textContent = activeAudioTitle || "Now playing";
     if (toggleEl) {
       toggleEl.disabled = false;
@@ -24150,6 +24469,12 @@
           escapeHtml(p.id) +
           '" title="Download audio file to this computer" aria-label="Download audio file">Download</button>'
         : "";
+    var premadeShareBtnHtml =
+      isWebCreatorTier() && hasAudio
+        ? '<button type="button" class="app-btn app-btn-secondary library-script-share-btn" data-premade-action="share-audio" data-premade-id="' +
+          escapeHtml(p.id) +
+          '" title="Share with my team or clients" aria-label="Share with my team or clients">Share with my team or clients</button>'
+        : "";
     var paidToolbarTrailingHtml =
       offlineIconHtml +
       adminDownloadBtnHtml +
@@ -24180,7 +24505,7 @@
     var expandedToolbarHtml = audioControlsExpanded
       ? scriptCardToolbarRowHtml(
           premadeSyncStatusHtml,
-          paid ? paidActionsHtml : freeActionsHtml,
+          (paid ? paidActionsHtml : freeActionsHtml) + premadeShareBtnHtml,
           paid ? paidToolbarTrailingHtml : adminDownloadBtnHtml
         )
       : "";
@@ -24279,6 +24604,8 @@
         } else if (action === "generate-audio") {
           if (!requireWebPaidTier(WEB_PAID_FEATURE_COPY.generate)) return;
           generateAudioForPremade(premade);
+        } else if (action === "share-audio") {
+          sharePremadeTrack(premade);
         } else if (action === "save") {
           savePremadeToMyLibrary(premade);
         } else if (action === "add-playlist") {
@@ -24695,6 +25022,7 @@
             renderPremade();
           });
         if (activeAdminTab === "home") renderHomeFlow((currentUser && currentUser.displayName) || "");
+        maybeOpenPendingAppLibraryTrack();
       },
       function (e) {
         setPremadeMessage(e.message || "Could not load premade library.", "error");
@@ -24975,6 +25303,7 @@
         subscribeUserBackgrounds(user.uid);
         subscribeListeningStats(user.uid);
         maybePresentPendingShareClaim();
+        maybeOpenPendingAppLibraryTrack();
         resumePendingCheckoutIfReady();
       })
       .catch(function () {
@@ -25000,6 +25329,7 @@
         subscribeUserBackgrounds(user.uid);
         subscribeListeningStats(user.uid);
         maybePresentPendingShareClaim();
+        maybeOpenPendingAppLibraryTrack();
         resumePendingCheckoutIfReady();
       });
   }

@@ -605,6 +605,15 @@
   });
 
   rememberShareFromNext();
+  try {
+    var nextForShare = resolvePostLoginUrl();
+    if (nextForShare.indexOf("share=") >= 0) {
+      var tagline = document.querySelector(".auth-tagline");
+      if (tagline) {
+        tagline.textContent = "Sign in or create a free account to save this track to your library.";
+      }
+    }
+  } catch (_shareCopy) {}
   auth.onAuthStateChanged(function (user) {
     if (!user) return;
     if (window.location.search.indexOf("stay") !== -1) return;
