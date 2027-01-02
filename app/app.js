@@ -3258,6 +3258,51 @@
     return window.fsWebSessionMeta.parseTrackId(window.location.search || "");
   }
 
+  function pendingBrowseGroupSlug() {
+    try {
+      var slug = String(new URLSearchParams(window.location.search || "").get("group") || "")
+        .trim()
+        .toLowerCase();
+      if (!slug || !window.fsBrowseCatalog) return "";
+      var known = window.fsBrowseCatalog.LENSES.some(function (lens) {
+        return lens.tags.some(function (tag) {
+          return tag.slug === slug;
+        });
+      });
+      return known ? slug : "";
+    } catch (_e) {
+      return "";
+    }
+  }
+
+  function startBrowseGroupFlow() {
+    var slug = pendingBrowseGroupSlug();
+    if (!slug) {
+      renderListenFirstWelcome();
+      return;
+    }
+    listenFirstHoldWelcome = false;
+    activeBrowseTagSlug = slug;
+    root.innerHTML = '<p class="app-muted">Opening this group…</p>';
+    startAnonymousListenSession()
+      .then(function (user) {
+        if (user) loadSignedInApp(user);
+      })
+      .catch(function (err) {
+        listenFirstHoldWelcome = true;
+        root.innerHTML =
+          '<p class="app-muted">' +
+          escapeHtml((err && err.message) || "Could not open this group.") +
+          "</p>";
+      });
+  }
+
+  function maybeOpenPendingBrowseGroup() {
+    var slug = pendingBrowseGroupSlug();
+    if (!slug || pendingTrackDeepLinkId()) return;
+    openBrowseTag(slug);
+  }
+
   function preloadGuestListenAssets() {
     if (guestListenPreloadPromise) return guestListenPreloadPromise;
     guestListenPreloadPromise = db
@@ -3510,6 +3555,10 @@
   function renderListenFirstWelcome() {
     if (pendingTrackDeepLinkId()) {
       startTrackDeepLinkFlow();
+      return;
+    }
+    if (pendingBrowseGroupSlug()) {
+      startBrowseGroupFlow();
       return;
     }
     logFunnel("welcome_view");
@@ -25220,6 +25269,7 @@
           });
         if (activeAdminTab === "home") renderHomeFlow((currentUser && currentUser.displayName) || "");
         maybePlayPendingDeepLinkTrack();
+        maybeOpenPendingBrowseGroup();
       },
       function (e) {
         setPremadeMessage(e.message || "Could not load premade library.", "error");

@@ -38,7 +38,7 @@ assert.match(appCss, /\.guest-account-prompt \{ z-index: 14050; \}/);
 assert.match(appCss, /#media-picker-backdrop \{\s*z-index: 13100;/);
 assert.match(appCss, /\.script-workshop-backdrop \{[\s\S]*z-index: 13000;/);
 
-assert.match(appHtml, /app\.js\?v=306/);
+assert.match(appHtml, /app\.js\?v=307/);
 assert.match(appHtml, /app\.css\?v=110/);
 assert.match(appCss, /\.new-user-starter-overlay \{[\s\S]*z-index: 13300;/);
 assert.match(appJs, /class="new-user-starter-overlay"/);

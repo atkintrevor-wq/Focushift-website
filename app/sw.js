@@ -9,7 +9,7 @@ const SHELL_ASSETS = [
   "/app/",
   "/app/index.html",
   "/app/app.css?v=110",
-  "/app/app.js?v=306",
+  "/app/app.js?v=307",
   "/app/legacy-background-aliases.js?v=1",
   "/app/browse-catalog.js?v=1",
   "/app/premade-script-texts.js?v=1",
