@@ -9,7 +9,7 @@ const SHELL_ASSETS = [
   "/app/",
   "/app/index.html",
   "/app/app.css?v=108",
-  "/app/app.js?v=303",
+  "/app/app.js?v=305",
   "/app/legacy-background-aliases.js?v=1",
   "/app/premade-script-texts.js?v=1",
   "/app/quick-start-chips.js?v=11",
@@ -18,6 +18,7 @@ const SHELL_ASSETS = [
   "/login/auth.css?v=6",
   "/js/firebase-config.js",
   "/js/user-profile-doc.js?v=1",
+  "/js/web-session-meta.js?v=1",
   "/images/logo.png?v=8",
   "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js",
   "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js",
@@ -37,6 +38,7 @@ const SHELL_PATHS = {
   "/login/auth.css": true,
   "/js/firebase-config.js": true,
   "/js/user-profile-doc.js": true,
+  "/js/web-session-meta.js": true,
   "/images/logo.png": true,
 };
 

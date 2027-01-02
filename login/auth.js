@@ -124,7 +124,20 @@
     var payload = window.fsUserProfileDoc.buildMergePayload(user, existing, extras);
     payload.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
     var commit = function () {
-      return db.collection("users").doc(user.uid).set(payload, { merge: true });
+      var ref = db.collection("users").doc(user.uid);
+      return ref.get().then(function (snap) {
+        var current = snap.exists ? snap.data() || {} : {};
+        if (!current.createdAt) {
+          payload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+          if (window.fsWebSessionMeta) {
+            window.fsWebSessionMeta.applyCreateFields(payload, current, {
+              session: window.sessionStorage,
+              local: window.localStorage,
+            });
+          }
+        }
+        return ref.set(payload, { merge: true });
+      });
     };
     if (typeof user.getIdToken !== "function") return commit();
     return user.getIdToken().then(commit);

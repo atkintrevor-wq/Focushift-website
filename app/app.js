@@ -3249,9 +3249,272 @@
     } catch (_e) {}
   }
 
+  function webSessionStorages() {
+    return { session: window.sessionStorage, local: window.localStorage };
+  }
+
+  function pendingTrackDeepLinkId() {
+    if (!window.fsWebSessionMeta) return "";
+    return window.fsWebSessionMeta.parseTrackId(window.location.search || "");
+  }
+
+  function preloadGuestListenAssets() {
+    if (guestListenPreloadPromise) return guestListenPreloadPromise;
+    guestListenPreloadPromise = db
+      .collection("premadeAudio")
+      .where("accessTier", "==", "free")
+      .limit(8)
+      .get()
+      .then(function (snap) {
+        var first = null;
+        snap.docs.forEach(function (doc) {
+          if (first) return;
+          var premade = parsePremadeFirestoreDoc(doc);
+          if (premade.active === false || !premade.audioURL) return;
+          first = premade;
+        });
+        guestListenPreloadSample = first;
+        if (first && first.audioURL) {
+          try {
+            homeSamplePreloadAudio = new Audio();
+            homeSamplePreloadAudio.preload = "auto";
+            homeSamplePreloadAudio.setAttribute("data-src", first.audioURL);
+            homeSamplePreloadAudio.src = first.audioURL;
+          } catch (_e) {}
+        }
+        return first;
+      })
+      .catch(function () {
+        guestListenPreloadSample = null;
+        return null;
+      });
+    return guestListenPreloadPromise;
+  }
+
+  function startAnonymousListenSession() {
+    if (auth.currentUser) return Promise.resolve(auth.currentUser);
+    return auth.signInAnonymously().then(function (cred) {
+      return cred && cred.user;
+    });
+  }
+
+  function clearTrackParamFromLocation() {
+    try {
+      var params = new URLSearchParams(window.location.search || "");
+      if (!params.has("track")) return;
+      params.delete("track");
+      var qs = params.toString();
+      var path = window.location.pathname + (qs ? "?" + qs : "") + (window.location.hash || "");
+      window.history.replaceState({}, "", path);
+    } catch (_e) {}
+  }
+
+  function renderDeepLinkFallbackHome() {
+    pendingDeepLinkTrackId = "";
+    pendingDeepLinkTrack = null;
+    pendingDeepLinkAutoPlay = false;
+    listenFirstHoldWelcome = false;
+    clearTrackParamFromLocation();
+    if (auth.currentUser) {
+      loadSignedInApp(auth.currentUser);
+      return;
+    }
+    renderListenFirstWelcome();
+  }
+
+  function renderDeepLinkReadyCard(premade, options) {
+    options = options || {};
+    var title = (premade && premade.title) || "Ready-made track";
+    var locked = !!options.locked;
+    var body = locked
+      ? '<p class="app-muted">This track is part of a paid plan. You can play free ready-made tracks without an account.</p>' +
+        '<button type="button" class="app-btn app-btn-primary" id="deep-link-free">Play a free track</button> ' +
+        '<button type="button" class="app-btn" id="deep-link-signin">Sign in</button>'
+      : '<p class="app-muted">Ready to play. Free ready-made tracks do not need an account.</p>' +
+        '<button type="button" class="app-btn app-btn-primary" id="deep-link-play" style="min-width:10rem;font-size:1.1rem;padding:0.85rem 1.4rem;">Play</button>';
+    root.innerHTML =
+      '<div class="app-shell" style="max-width:28rem;margin:3rem auto;padding:1.5rem;text-align:center;">' +
+      "<h1>" +
+      escapeHtml(title) +
+      "</h1>" +
+      body +
+      '<p class="app-muted" id="deep-link-status"></p>' +
+      "</div>";
+    var playBtn = document.getElementById("deep-link-play");
+    if (playBtn) {
+      playBtn.addEventListener("click", function () {
+        beginDeepLinkPlayback(premade, true);
+      });
+    }
+    var freeBtn = document.getElementById("deep-link-free");
+    if (freeBtn) {
+      freeBtn.addEventListener("click", function () {
+        pendingDeepLinkTrackId = "";
+        pendingDeepLinkTrack = null;
+        listenFirstHoldWelcome = false;
+        startAnonymousListenSession()
+          .then(function (user) {
+            if (user) loadSignedInApp(user);
+          })
+          .catch(function (err) {
+            var el = document.getElementById("deep-link-status");
+            if (el) el.textContent = (err && err.message) || "Could not start a free listen.";
+          });
+      });
+    }
+    var signBtn = document.getElementById("deep-link-signin");
+    if (signBtn) {
+      signBtn.addEventListener("click", function () {
+        var next = window.location.pathname + (window.location.search || "") + (window.location.hash || "");
+        window.location.href = "/login/?next=" + encodeURIComponent(next || "/app/");
+      });
+    }
+  }
+
+  function tryAutoPlayDeepLink(premade) {
+    if (!premade || !premade.audioURL) return;
+    var probe = new Audio();
+    probe.src = premade.audioURL;
+    var playAttempt;
+    try {
+      playAttempt = probe.play();
+    } catch (_e) {
+      return;
+    }
+    Promise.resolve(playAttempt)
+      .then(function () {
+        try {
+          probe.pause();
+        } catch (_e2) {}
+        beginDeepLinkPlayback(premade, false);
+      })
+      .catch(function () {});
+  }
+
+  function beginDeepLinkPlayback(premade, fromUserTap) {
+    var status = document.getElementById("deep-link-status");
+    if (status) status.textContent = "Starting playback…";
+    listenFirstHoldWelcome = false;
+    pendingDeepLinkTrack = premade;
+    pendingDeepLinkTrackId = premade && premade.id;
+    pendingDeepLinkAutoPlay = true;
+    startAnonymousListenSession()
+      .then(function (user) {
+        if (!user) throw new Error("Could not start a free listen.");
+        loadSignedInApp(user);
+      })
+      .catch(function (err) {
+        listenFirstHoldWelcome = true;
+        if (status) status.textContent = (err && err.message) || "Could not start a free listen.";
+        if (!fromUserTap) renderDeepLinkReadyCard(premade);
+      });
+  }
+
+  function startTrackDeepLinkFlow() {
+    var trackId = pendingTrackDeepLinkId();
+    pendingDeepLinkTrackId = trackId;
+    if (!trackId) {
+      renderDeepLinkFallbackHome();
+      return;
+    }
+    listenFirstHoldWelcome = true;
+    root.innerHTML = '<p class="app-muted">Loading track…</p>';
+    db.collection("premadeAudio")
+      .doc(trackId)
+      .get()
+      .then(function (snap) {
+        if (!snap.exists) {
+          renderDeepLinkFallbackHome();
+          return;
+        }
+        var premade = parsePremadeFirestoreDoc(snap);
+        if (premade.active === false || !premade.audioURL) {
+          renderDeepLinkFallbackHome();
+          return;
+        }
+        pendingDeepLinkTrack = premade;
+        var locked = premade.accessTier === "paid" && !canAccessCatalogTier("paid");
+        if (locked) {
+          listenFirstHoldWelcome = true;
+          renderDeepLinkReadyCard(premade, { locked: true });
+          return;
+        }
+        renderDeepLinkReadyCard(premade);
+        tryAutoPlayDeepLink(premade);
+      })
+      .catch(function () {
+        renderDeepLinkFallbackHome();
+      });
+  }
+
+  function maybePlayPendingDeepLinkTrack() {
+    if (!pendingDeepLinkTrackId) return;
+    var trackId = pendingDeepLinkTrackId;
+    var premade =
+      pendingDeepLinkTrack ||
+      (currentPremade || []).find(function (x) {
+        return x.id === trackId;
+      }) ||
+      (currentPremadeCloud || []).find(function (x) {
+        return x.id === trackId;
+      });
+    function openTrack(row) {
+      if (!row || row.active === false || !row.audioURL) {
+        pendingDeepLinkTrackId = "";
+        pendingDeepLinkTrack = null;
+        pendingDeepLinkAutoPlay = false;
+        clearTrackParamFromLocation();
+        activeAdminTab = "home";
+        renderHomeFlow((currentUser && currentUser.displayName) || "");
+        return;
+      }
+      pendingDeepLinkTrack = row;
+      try {
+        localStorage.setItem("focusshiftNewUserStarterDone", "1");
+      } catch (_e) {}
+      newUserStarter.active = false;
+      if (row.accessTier === "paid" && !canAccessCatalogTier("paid")) {
+        pendingDeepLinkAutoPlay = false;
+        showAppBanner(
+          row.title || "Ready-made track",
+          "This track is part of a paid plan. Free ready-made tracks are still available to play.",
+          "info",
+          { duration: 8000 }
+        );
+        return;
+      }
+      if (!pendingDeepLinkAutoPlay) return;
+      pendingDeepLinkAutoPlay = false;
+      togglePlayScriptAudio(premadeToScript(row));
+    }
+    if (premade) {
+      openTrack(premade);
+      return;
+    }
+    if (!premadeCloudSnapshotReceived) return;
+    db.collection("premadeAudio")
+      .doc(trackId)
+      .get()
+      .then(function (snap) {
+        if (!snap.exists) {
+          openTrack(null);
+          return;
+        }
+        openTrack(parsePremadeFirestoreDoc(snap));
+      })
+      .catch(function () {
+        openTrack(null);
+      });
+  }
+
   function renderListenFirstWelcome() {
+    if (pendingTrackDeepLinkId()) {
+      startTrackDeepLinkFlow();
+      return;
+    }
     logFunnel("welcome_view");
     listenFirstHoldWelcome = true;
+    preloadGuestListenAssets();
     root.innerHTML =
       '<div class="app-shell" style="max-width:28rem;margin:3rem auto;padding:1.5rem;text-align:center;">' +
       "<h1>Focus Shift</h1>" +
@@ -3260,12 +3523,6 @@
       '<button type="button" class="app-btn" id="listen-first-signin">Sign in</button>' +
       '<p class="app-muted" id="listen-first-error"></p>' +
       "</div>";
-    if (!auth.currentUser) {
-      auth.signInAnonymously().catch(function (err) {
-        var el = document.getElementById("listen-first-error");
-        if (el) el.textContent = (err && err.message) || "Could not start a free listen.";
-      });
-    }
     var tryBtn = document.getElementById("listen-first-try");
     var signBtn = document.getElementById("listen-first-signin");
     if (tryBtn) {
@@ -3276,7 +3533,8 @@
           loadSignedInApp(auth.currentUser);
           return;
         }
-        auth.signInAnonymously().catch(function (err) {
+        startAnonymousListenSession().catch(function (err) {
+          listenFirstHoldWelcome = true;
           var el = document.getElementById("listen-first-error");
           if (el) el.textContent = (err && err.message) || "Could not start a free listen.";
         });
@@ -3309,6 +3567,7 @@
   firebase.initializeApp(window.fsFirebaseConfig);
   var auth = firebase.auth();
   var db = firebase.firestore();
+  if (window.fsWebSessionMeta) window.fsWebSessionMeta.captureFromWindow(window);
   /** HTTPS callables (e.g. deleteOwnAccount); null if functions compat script missing */
   var cloudFunctions =
     typeof firebase.functions === "function" ? firebase.functions() : null;
@@ -12795,6 +13054,9 @@
       : ((user.providerData && user.providerData[0] && user.providerData[0].providerId) || "password");
     if (!existing || !existing.createdAt) {
       payload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+      if (window.fsWebSessionMeta) {
+        window.fsWebSessionMeta.applyCreateFields(payload, existing || {}, webSessionStorages());
+      }
     }
     var commit = function () {
       return db.collection("users").doc(user.uid).set(payload, { merge: true });
@@ -16999,6 +17261,7 @@
   }
 
   function maybeStartNewUserStarter(displayName) {
+    if (pendingDeepLinkTrackId) return;
     if (newUserStarter.active || newUserStarter.generating) return;
     if ((currentScripts || []).length) return;
     try {
@@ -20357,6 +20620,11 @@
   var guestAccountSwitched = false;
   var listenFirstHoldWelcome = false;
   var homeSamplePreloadAudio = null;
+  var guestListenPreloadPromise = null;
+  var guestListenPreloadSample = null;
+  var pendingDeepLinkTrackId = "";
+  var pendingDeepLinkTrack = null;
+  var pendingDeepLinkAutoPlay = false;
 
   function isAnonymousGuest() {
     var user = currentUser || (auth && auth.currentUser);
@@ -24695,6 +24963,7 @@
             renderPremade();
           });
         if (activeAdminTab === "home") renderHomeFlow((currentUser && currentUser.displayName) || "");
+        maybePlayPendingDeepLinkTrack();
       },
       function (e) {
         setPremadeMessage(e.message || "Could not load premade library.", "error");
@@ -24914,6 +25183,10 @@
     if (user.isAnonymous && listenFirstHoldWelcome) {
       currentUser = user;
       return;
+    }
+    if (pendingTrackDeepLinkId() && !pendingDeepLinkTrackId) {
+      pendingDeepLinkTrackId = pendingTrackDeepLinkId();
+      pendingDeepLinkAutoPlay = true;
     }
     hadSignedInUser = true;
     root.innerHTML = '<p class="app-muted">Loading your profile...</p>';

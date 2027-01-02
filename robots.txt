@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /fuel/
+Disallow: /trips/
+Disallow: /focus-training/
+
+Sitemap: https://focusshift.app/sitemap.xml
