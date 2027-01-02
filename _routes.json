@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/fuel/api/*", "/trips/api/*"],
+  "include": ["/fuel/api/*", "/trips/api/*", "/s/*", "/share-link-fallback"],
   "exclude": []
 }

@@ -2,19 +2,20 @@
    Caches the app shell so /app/ can open offline, and serves audio the user
    explicitly saved under /app/offline-media/. Never caches Firebase auth,
    Firestore, Functions, or Storage API traffic. */
-const SHELL_CACHE = "focusshift-app-shell-v1";
+const SHELL_CACHE = "focusshift-app-shell-v2";
 const AUDIO_CACHE = "focusshift-app-offline-audio-v1";
 
 const SHELL_ASSETS = [
   "/app/",
   "/app/index.html",
-  "/app/app.css?v=108",
-  "/app/app.js?v=303",
+  "/app/app.css?v=109",
+  "/app/app.js?v=304",
   "/app/legacy-background-aliases.js?v=1",
   "/app/premade-script-texts.js?v=1",
   "/app/quick-start-chips.js?v=11",
   "/app/personal-questions.js?v=3",
-  "/styles.css?v=12",
+  "/styles.css?v=18",
+  "/js/qrcode-generator.js?v=1",
   "/login/auth.css?v=6",
   "/js/firebase-config.js",
   "/js/user-profile-doc.js?v=1",
@@ -37,6 +38,7 @@ const SHELL_PATHS = {
   "/login/auth.css": true,
   "/js/firebase-config.js": true,
   "/js/user-profile-doc.js": true,
+  "/js/qrcode-generator.js": true,
   "/images/logo.png": true,
 };
 

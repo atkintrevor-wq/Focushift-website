@@ -3,71 +3,73 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Shared audio — Focus Shift</title>
-  <meta name="description" content="Open this link in Focus Shift to add shared audio to your library." />
-  <meta property="og:title" content="Shared audio — Focus Shift" />
-  <meta property="og:description" content="Sign in on iPhone, iPad, Android, or the web app to listen and add this audio to My Library." />
+  <title>A Focus Shift track</title>
+  <meta name="description" content="Someone shared a Focus Shift track with you. Tap to listen." />
+  <meta property="og:title" content="A Focus Shift track" />
+  <meta property="og:description" content="Someone shared a Focus Shift track with you. Tap to listen." />
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://focusshift.app/" />
   <meta property="og:image" content="https://focusshift.app/images/focus-shift-app-brand.png?v=8" />
   <meta property="og:image:alt" content="Focus Shift app" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Shared audio — Focus Shift" />
-  <meta name="twitter:description" content="Sign in on iPhone, iPad, Android, or the web app to add this audio to your library." />
+  <meta name="twitter:title" content="A Focus Shift track" />
+  <meta name="twitter:description" content="Someone shared a Focus Shift track with you. Tap to listen." />
   <meta name="twitter:image" content="https://focusshift.app/images/focus-shift-app-brand.png?v=8" />
   <meta name="theme-color" content="#0b1220" />
+  <meta name="robots" content="noindex" />
   <link rel="icon" href="/images/logo.png?v=8" type="image/png" />
   <link rel="apple-touch-icon" href="/images/focus-shift-app-brand.png?v=8" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=16" />
+  <link rel="stylesheet" href="/styles.css?v=18" />
 </head>
 <body>
   <main class="share-fallback-page">
-    <div class="share-fallback-card">
+    <div class="share-fallback-card share-listen-card">
       <img class="brand" src="/images/focus-shift-app-brand.png?v=8" width="1174" height="417" alt="Focus Shift" decoding="async" />
-      <h1>Someone shared Focus Shift audio with you</h1>
-      <p id="lead">Sign in to Focus Shift to add this audio to My Library and listen.</p>
-      <p class="token" id="tokendisplay" hidden></p>
-      <div class="share-fallback-actions">
-        <a class="btn btn-primary btn-primary--glow" id="openWeb" href="/login/">Sign in on web</a>
-        <a class="btn btn-secondary" id="openApp" href="#">Open in iOS app</a>
-        <a class="btn btn-secondary" href="https://play.google.com/store/apps/details?id=com.focushift.app" target="_blank" rel="noopener noreferrer">Get it on Google Play</a>
+      <p class="share-listen-kicker" id="share-kicker">Shared track</p>
+      <h1 id="share-title">A track was shared with you</h1>
+      <p class="share-listen-sender" id="share-sender" hidden></p>
+      <p id="share-lead">Sign in to listen and save this track to My Library.</p>
+
+      <div class="share-listen-player" id="share-player" hidden>
+        <button type="button" class="share-listen-play" id="share-play" aria-label="Play">Play</button>
+        <div class="share-listen-progress-wrap">
+          <input type="range" class="share-listen-progress" id="share-progress" min="0" max="1000" value="0" step="1" aria-label="Playback position" />
+          <div class="share-listen-times">
+            <span id="share-time-cur">0:00</span>
+            <span id="share-time-dur">0:00</span>
+          </div>
+        </div>
+        <div class="share-listen-transport">
+          <button type="button" class="btn btn-secondary share-listen-ctrl" id="share-pause" hidden>Pause</button>
+          <button type="button" class="btn btn-secondary share-listen-ctrl" id="share-stop">Stop</button>
+        </div>
+        <audio id="share-audio" preload="metadata" playsinline></audio>
+      </div>
+
+      <div class="share-listen-signin" id="share-signin">
+        <p id="share-signin-copy" hidden></p>
+        <a class="btn btn-primary btn-primary--glow share-listen-wide" id="share-signin-btn" href="/login/">Sign in to listen</a>
+      </div>
+
+      <div class="share-fallback-actions share-listen-actions">
+        <a class="btn btn-secondary share-listen-wide" id="share-save" href="/login/">Save to my library</a>
+        <a class="btn btn-secondary share-listen-wide" id="share-open-app" href="#" hidden>Open in app</a>
+        <a class="btn btn-secondary share-listen-wide" id="share-app-store" href="https://apps.apple.com/app/id6759357294" target="_blank" rel="noopener noreferrer">App Store</a>
+        <a class="btn btn-secondary share-listen-wide" id="share-play-store" href="https://play.google.com/store/apps/details?id=com.focushift.app" target="_blank" rel="noopener noreferrer">Google Play</a>
       </div>
       <p><a class="secondary" href="/">Focus Shift home</a></p>
       <p class="note" id="platform-note">
-        On iPhone or iPad with the app installed, use <strong>Open in iOS app</strong>. On Android, install from <strong>Google Play</strong> if needed, then open this link again. On a computer, use <strong>Sign in on web</strong>.
+        Sign in on the web to add this track to My Library. On iPhone, get the app from the App Store. On Android, Google Play keeps this link so the app can open it after install.
       </p>
     </div>
   </main>
-  <script>
-    (function () {
-      var parts = location.pathname.split("/").filter(Boolean);
-      var fromPath = (parts[0] === "s" && parts[1]) ? decodeURIComponent(parts[1]) : "";
-      var fromQuery = "";
-      try {
-        fromQuery = new URLSearchParams(location.search).get("share") || "";
-      } catch (_e) {}
-      var token = (fromQuery || fromPath || "").trim();
-      var openAppBtn = document.getElementById("openApp");
-      var openWebBtn = document.getElementById("openWeb");
-      if (token) {
-        try {
-          localStorage.setItem("fs_pendingShareInviteToken", token);
-        } catch (_store) {}
-        var deep = "focushift://s/" + encodeURIComponent(token);
-        openAppBtn.href = deep;
-        openWebBtn.href = "/login/?next=" + encodeURIComponent("/app/?share=" + encodeURIComponent(token));
-        var td = document.getElementById("tokendisplay");
-        td.hidden = false;
-        td.textContent = "Link id: " + token;
-      } else {
-        openAppBtn.href = "https://apps.apple.com/app/id6759357294";
-        openWebBtn.href = "/login/";
-        document.getElementById("lead").textContent =
-          "This page is for shared listen links. Use the link from your message or email (it should contain /s/…).";
-      }
-    })();
-  </script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
+  <script src="/js/firebase-config.js"></script>
+  <script src="/js/share-listen.js?v=3"></script>
 </body>
 </html>
