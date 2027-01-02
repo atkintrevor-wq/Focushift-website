@@ -53,6 +53,12 @@ assert.match(cantSleep, /wind down/);
 const testDay = fs.readFileSync(path.join(__dirname, "test-anxiety", "index.html"), "utf8");
 assert.match(testDay, /group=anxiety/);
 assert.match(testDay, /nerves/);
+assert.match(testDay, /Before I Walk In/);
+assert.match(testDay, /More for test day/);
+assert.match(testDay, /Calm and Ready for My Test/);
+assert.match(testDay, /Included with a plan/);
+assert.match(testDay, /\/app\/\?track=10e9045d-7384-47c0-ba49-934de76370b7&utm_source=seo&utm_campaign=test-anxiety/);
+assert.match(testDay, /\/app\/\?track=b9ce360b-bd7d-45fe-a267-fb93924d19c6&utm_source=seo&utm_campaign=test-anxiety/);
 
 const appJs = fs.readFileSync(path.join(root, "app/app.js"), "utf8");
 assert.match(appJs, /function pendingBrowseGroupSlug/);
