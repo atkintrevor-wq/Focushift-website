@@ -253,6 +253,8 @@
     }
 
     setSaveHref(null);
+    var signInBtn = document.getElementById("share-signin-btn");
+    if (signInBtn) signInBtn.href = loginUrl(token);
     if (typeof firebase !== "undefined" && firebase.auth) {
       firebase.auth().onAuthStateChanged(setSaveHref);
     }
