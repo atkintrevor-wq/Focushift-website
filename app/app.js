@@ -3567,6 +3567,16 @@
   firebase.initializeApp(window.fsFirebaseConfig);
   var auth = firebase.auth();
   var db = firebase.firestore();
+  var librarySearchSynonyms = null;
+  var librarySearchVocab = null;
+  var librarySearchLogTimer = null;
+  var lastLoggedLibrarySearch = "";
+  var pendingSearchCreateQuery = "";
+  var librarySearchFocused = false;
+  loadLibrarySearchSynonyms().then(function () {
+    librarySearchVocab = null;
+    if (activeAdminTab === "library" && activeLibraryTab === "app-library") renderPremade();
+  });
   if (window.fsWebSessionMeta) window.fsWebSessionMeta.captureFromWindow(window);
   /** HTTPS callables (e.g. deleteOwnAccount); null if functions compat script missing */
   var cloudFunctions =
@@ -5952,6 +5962,165 @@
     return String(text || "").toLowerCase().indexOf(query) >= 0;
   }
 
+  function speakToCreateEnabled() {
+    try {
+      if (window.FS_SPEAK_TO_CREATE === true) return true;
+      if (localStorage.getItem("fsSpeakToCreate") === "1") return true;
+    } catch (_e) {}
+    return false;
+  }
+
+  function loadLibrarySearchSynonyms() {
+    if (librarySearchSynonyms) return Promise.resolve(librarySearchSynonyms);
+    return fetch("../shared/search-synonyms.json", { cache: "no-cache" })
+      .then(function (res) {
+        if (!res.ok) throw new Error("synonyms missing");
+        return res.json();
+      })
+      .then(function (data) {
+        librarySearchSynonyms = data || {};
+        librarySearchVocab = null;
+        return librarySearchSynonyms;
+      })
+      .catch(function () {
+        librarySearchSynonyms = { tags: {}, phrases: {}, suggestedSearches: [], popularSearches: [] };
+        return librarySearchSynonyms;
+      });
+  }
+
+  function appLibrarySearchOptions() {
+    return {
+      synonyms: librarySearchSynonyms || {},
+      catalog: window.fsBrowseCatalog || null,
+      vocab: librarySearchVocab || undefined,
+      freeFirst: !canAccessCatalogTier("paid"),
+    };
+  }
+
+  function appLibrarySearchHits(query) {
+    if (!window.fsLibrarySearch) return [];
+    var tracks = browseCatalogTracks();
+    if (!librarySearchVocab && librarySearchSynonyms) {
+      librarySearchVocab = window.fsLibrarySearch.buildVocab(tracks, librarySearchSynonyms, window.fsBrowseCatalog);
+    }
+    return window.fsLibrarySearch.searchTracks(tracks, query, appLibrarySearchOptions());
+  }
+
+  function librarySearchQueryTrimmed() {
+    return String(sectionSearchQuery.library || "").trim().slice(0, 60);
+  }
+
+  function logLibrarySearchEvents(resultCount) {
+    var query = librarySearchQueryTrimmed();
+    if (!query || activeLibraryTab !== "app-library") return;
+    if (query === lastLoggedLibrarySearch) return;
+    lastLoggedLibrarySearch = query;
+    logFunnel("search_performed", { query: query, platform: "web", result_count: resultCount });
+    if (!resultCount) {
+      logFunnel("search_no_results", { query: query, platform: "web" });
+    }
+  }
+
+  function scheduleLibrarySearchLog(resultCount) {
+    if (librarySearchLogTimer) clearTimeout(librarySearchLogTimer);
+    librarySearchLogTimer = setTimeout(function () {
+      logLibrarySearchEvents(resultCount);
+    }, 450);
+  }
+
+  function suggestedSearchChips() {
+    var syn = librarySearchSynonyms || {};
+    return syn.suggestedSearches || ["Can't sleep", "Anxiety", "Confidence", "Burnout"];
+  }
+
+  function popularSearchChips() {
+    var syn = librarySearchSynonyms || {};
+    return syn.popularSearches || suggestedSearchChips();
+  }
+
+  function librarySearchSuggestHtml(force) {
+    if (activeLibraryTab !== "app-library") return "";
+    var q = String(sectionSearchQuery.library || "").trim();
+    if (q && !force) return "";
+    if (!librarySearchFocused && !force && !q) return "";
+    var chips = suggestedSearchChips();
+    if (!chips.length) return "";
+    return (
+      '<div class="browse-chip-row" role="list">' +
+      chips
+        .map(function (label) {
+          return (
+            '<button type="button" class="browse-chip" data-library-search-suggest="' +
+            escapeHtml(label) +
+            '">' +
+            escapeHtml(label) +
+            "</button>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function syncLibrarySearchSuggestUi() {
+    var host = document.getElementById("library-search-suggest");
+    if (!host) return;
+    var html = librarySearchSuggestHtml(false);
+    host.hidden = !html;
+    host.innerHTML = html;
+    bindLibrarySearchSuggestActions(host);
+  }
+
+  function applyLibrarySearchSuggestion(label) {
+    sectionSearchQuery.library = label;
+    var input = document.getElementById("section-search-input-library");
+    if (input) input.value = label;
+    var clearBtn = document.getElementById("section-search-clear-library");
+    if (clearBtn) clearBtn.hidden = !label;
+    lastLoggedLibrarySearch = "";
+    renderPremade();
+    syncLibrarySearchSuggestUi();
+  }
+
+  function bindLibrarySearchSuggestActions(rootEl) {
+    (rootEl || document).querySelectorAll("[data-library-search-suggest]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        applyLibrarySearchSuggestion(btn.getAttribute("data-library-search-suggest") || "");
+      });
+    });
+  }
+
+  function openAppLibrarySearch(prefill) {
+    activeLibraryTab = "app-library";
+    activePremadeCategoryId = null;
+    sectionSearchOpen.library = true;
+    if (prefill != null) sectionSearchQuery.library = prefill;
+    setAdminTab("library");
+    renderLibrarySubtab();
+    renderPremade();
+    syncSectionSearchUi("library");
+    var input = document.getElementById("section-search-input-library");
+    if (input) {
+      if (prefill != null) input.value = prefill;
+      try {
+        input.focus();
+      } catch (_e) {}
+    }
+  }
+
+  function startMakeYourOwnFromSearch(query) {
+    pendingSearchCreateQuery = String(query || "").trim();
+    if (speakToCreateEnabled() && typeof window.fsOpenSpeakToCreate === "function") {
+      window.fsOpenSpeakToCreate(pendingSearchCreateQuery);
+      return;
+    }
+    newUserStarter.active = true;
+    newUserStarter.step = 1;
+    newUserStarter.firstName = String((currentUser && currentUser.displayName) || "").split(" ")[0] || "";
+    setAdminTab("home");
+    renderNewUserStarter((currentUser && currentUser.displayName) || "");
+  }
+
   function filteredScriptsForDisplay(scripts) {
     var q = normalizeSectionSearchQuery(sectionSearchQuery.library);
     if (!q || activeLibraryTab !== "my-library") return scripts;
@@ -6021,6 +6190,7 @@
     var input = document.getElementById("section-search-input-" + section);
     var clearBtn = document.getElementById("section-search-clear-" + section);
     var open = sectionSearchOpen[section] === true;
+    if (section === "library" && activeLibraryTab === "app-library") open = true;
     if (wrap) {
       wrap.hidden = !open;
       wrap.classList.toggle("is-open", open);
@@ -6079,7 +6249,21 @@
         input.addEventListener("input", function () {
           sectionSearchQuery[section] = input.value || "";
           if (clearBtn) clearBtn.hidden = !String(input.value || "").length;
+          if (section === "library") lastLoggedLibrarySearch = "";
           rerenderForSectionSearch(section);
+          if (section === "library") syncLibrarySearchSuggestUi();
+        });
+        input.addEventListener("focus", function () {
+          if (section !== "library") return;
+          librarySearchFocused = true;
+          syncLibrarySearchSuggestUi();
+        });
+        input.addEventListener("blur", function () {
+          if (section !== "library") return;
+          setTimeout(function () {
+            librarySearchFocused = false;
+            syncLibrarySearchSuggestUi();
+          }, 180);
         });
       }
       if (clearBtn) {
@@ -6501,6 +6685,7 @@
       "    </div>" +
       "  </div>" +
       sectionSearchWrapHtml("library", "Search my library…") +
+      '  <div id="library-search-suggest" class="library-search-suggest" hidden></div>' +
       '  <input id="script-import-audio-input" type="file" accept="audio/*" style="display:none" />' +
       '  <div id="library-sub-my">' +
       '<div id="scripts-message" class="app-inline-msg" role="status" aria-live="polite"></div>' +
@@ -9972,8 +10157,13 @@
     var librarySearchInput = document.getElementById("section-search-input-library");
     if (librarySearchInput) {
       librarySearchInput.placeholder =
-        activeLibraryTab === "app-library" ? "Search app library…" : "Search my library…";
+        activeLibraryTab === "app-library" ? "Search App Library" : "Search my library…";
     }
+    if (activeLibraryTab === "app-library") {
+      sectionSearchOpen.library = true;
+      syncSectionSearchUi("library");
+    }
+    syncLibrarySearchSuggestUi();
     if (sectionSearchOpen.library && normalizeSectionSearchQuery(sectionSearchQuery.library)) {
       rerenderForSectionSearch("library");
     }
@@ -17180,6 +17370,16 @@
     );
   }
 
+  function homeLibrarySearchHtml() {
+    return (
+      '<div class="app-card app-glass-card" id="home-library-search" style="margin:0;padding:0.95rem 0.9rem;">' +
+      '<strong style="font-size:1rem;">Search App Library</strong>' +
+      '<p class="app-muted" style="margin:0.25rem 0 0.65rem;">Find a listen by feeling, moment, or everyday words.</p>' +
+      '<button type="button" class="app-btn app-btn-secondary" id="home-open-library-search" style="width:100%;text-align:left;">Search App Library…</button>' +
+      "</div>"
+    );
+  }
+
   function homeNeedChipsHtml() {
     if (!window.fsBrowseCatalog) return "";
     var chips = window.fsBrowseCatalog.homeChips(browseCatalogTracks());
@@ -17240,9 +17440,16 @@
     }
     document.querySelectorAll("[data-browse-tag]").forEach(function (btn) {
       btn.addEventListener("click", function () {
+        sectionSearchQuery.library = "";
         openBrowseTag(btn.getAttribute("data-browse-tag") || "");
       });
     });
+    var homeSearch = document.getElementById("home-open-library-search");
+    if (homeSearch) {
+      homeSearch.addEventListener("click", function () {
+        openAppLibrarySearch("");
+      });
+    }
   }
 
   function promptLockedPremade() {
@@ -17251,6 +17458,24 @@
       return;
     }
     promptWebPaidUpgrade("Included with a plan");
+  }
+
+  function playPremadeFromSearch(premadeId) {
+    var premade = browseCatalogTracks().find(function (p) {
+      return p.id === premadeId;
+    });
+    if (!premade) return;
+    logFunnel("search_result_tap", {
+      query: librarySearchQueryTrimmed(),
+      platform: "web",
+      track_id: premade.id,
+    });
+    if (premade.accessTier === "paid" && !canAccessCatalogTier("paid")) {
+      promptLockedPremade();
+      return;
+    }
+    markGuestPremadeListenStarted();
+    togglePlayScriptAudio(premadeToScript(premade));
   }
 
   function homeSampleRowHtml() {
@@ -17333,6 +17558,9 @@
         (newUserStarter.error ? '<p style="color:#b91c1c;">' + escapeHtml(newUserStarter.error) + "</p>" : "");
     } else if (newUserStarter.step === 1) {
       body =
+        (pendingSearchCreateQuery
+          ? '<p class="app-muted">Make your own about: ' + escapeHtml(pendingSearchCreateQuery) + "</p>"
+          : "") +
         '<p class="app-muted">Step 1 of 3</p><p style="font-weight:600;">What\'s your goal?</p>' +
         surveyCategories
           .map(function (c) {
@@ -17544,6 +17772,7 @@
       el.innerHTML =
         '<div style="display:flex;flex-direction:column;gap:0.65rem;">' +
         todaysPickCardHtml() +
+        homeLibrarySearchHtml() +
         homeNeedChipsHtml() +
         homeSampleRowHtml() +
         makeYourOwnCardHtml() +
@@ -18647,60 +18876,104 @@
     return premadeItemsForCategoryDetail(list, categoryName, query).length;
   }
 
-  function premadeSearchResultsForList(grouped) {
-    var q = normalizeSectionSearchQuery(sectionSearchQuery.library);
+  function premadeSearchResultsForList() {
+    var q = String(sectionSearchQuery.library || "").trim();
     if (!q) return [];
-    var results = [];
-    mergedPremadeLibraryCategories().forEach(function (c) {
-      var items = grouped.byId[c.id] || [];
-      premadeItemsForCategoryDetail(items, c.name, q).forEach(function (p) {
-        results.push({ premade: p, categoryId: c.id, categoryName: c.name });
-      });
-    });
-    if (grouped.other.length) {
-      premadeItemsForCategoryDetail(grouped.other, "Other", q).forEach(function (p) {
-        results.push({ premade: p, categoryId: "__other__", categoryName: "Other" });
-      });
-    }
-    results.sort(function (a, b) {
-      return String(a.premade.title || "").localeCompare(String(b.premade.title || ""), undefined, {
-        sensitivity: "base",
-      });
-    });
-    return results;
+    return appLibrarySearchHits(q);
   }
 
   function premadeSearchResultRowHtml(result) {
+    var premade = result.track || result.premade;
+    var locked = premade.accessTier === "paid" && !canAccessCatalogTier("paid");
+    var desc = (premade.description && String(premade.description).trim()) || "";
+    if (!desc && window.fsBrowseCatalog && premade.browseTags && premade.browseTags[0]) {
+      desc = window.fsBrowseCatalog.labelFor(premade.browseTags[0]);
+    }
     return (
-      '<button type="button" class="premade-category-selector-card premade-search-result-card" data-premade-search-open="' +
-      escapeHtml(result.premade.id) +
-      '" data-premade-search-category="' +
-      escapeHtml(result.categoryId) +
+      '<button type="button" class="premade-category-selector-card premade-search-result-card' +
+      (locked ? " is-locked" : "") +
+      '" data-premade-search-play="' +
+      escapeHtml(premade.id) +
       '">' +
-      '  <span class="premade-search-result-icon" aria-hidden="true">🎧</span>' +
+      '  <span class="premade-search-result-icon" aria-hidden="true">' +
+      (locked ? "🔒" : "🎧") +
+      "</span>" +
       '  <span class="premade-category-selector-copy">' +
       '    <span class="premade-category-selector-name">' +
-      escapeHtml(result.premade.title || "Untitled Premade") +
+      escapeHtml(premade.title || "Untitled Premade") +
       "</span>" +
+      (desc
+        ? '    <span class="premade-search-result-desc">' + escapeHtml(desc) + "</span>"
+        : "") +
       '    <span class="premade-category-selector-sub">' +
-      escapeHtml(result.categoryName) +
-      " · App Library</span>" +
+      (locked ? "Included with a plan · Paid" : "Tap to play") +
+      "</span>" +
       "  </span>" +
-      '  <span class="premade-category-selector-chevron" aria-hidden="true">\u203a</span>' +
+      '  <span class="premade-category-selector-chevron" aria-hidden="true">' +
+      (locked ? "Paid" : "▶") +
+      "</span>" +
       "</button>"
     );
   }
 
-  function premadeSearchResultsListHtml(grouped) {
-    var results = premadeSearchResultsForList(grouped);
-    if (!results.length) {
-      return '<p class="app-muted" style="margin:0;">No premade scripts match your search.</p>';
+  function premadeSearchEmptyHtml(query, resultCount) {
+    var chips = [];
+    if (window.fsLibrarySearch) {
+      chips = window.fsLibrarySearch.suggestedTagsForQuery(query, librarySearchSynonyms || {});
     }
+    if (!chips.length && window.fsBrowseCatalog) {
+      chips = window.fsBrowseCatalog.homeChips(browseCatalogTracks()).map(function (tag) {
+        return tag.slug;
+      });
+    }
+    var chipHtml = chips
+      .map(function (slug) {
+        var label = window.fsBrowseCatalog ? window.fsBrowseCatalog.labelFor(slug) : slug;
+        return (
+          '<button type="button" class="browse-chip" data-browse-tag="' +
+          escapeHtml(slug) +
+          '">' +
+          escapeHtml(label) +
+          "</button>"
+        );
+      })
+      .join("");
+    var popularHtml = popularSearchChips()
+      .map(function (label) {
+        return (
+          '<button type="button" class="browse-chip" data-library-search-suggest="' +
+          escapeHtml(label) +
+          '">' +
+          escapeHtml(label) +
+          "</button>"
+        );
+      })
+      .join("");
+    var createLabel = speakToCreateEnabled() ? "No match? Just say it" : "Make your own";
     return (
-      '<div class="premade-category-selector-list">' +
-      results.map(premadeSearchResultRowHtml).join("") +
+      '<div class="library-search-empty">' +
+      (resultCount
+        ? '<p class="app-muted" style="margin:0 0 0.65rem;">A few matches. Try a suggested topic or make your own.</p>'
+        : '<p class="app-muted" style="margin:0 0 0.65rem;">No App Library tracks match that search.</p>') +
+      (chipHtml ? '<p class="premade-group-heading">Browse</p><div class="browse-chip-row">' + chipHtml + "</div>" : "") +
+      (popularHtml
+        ? '<p class="premade-group-heading">Popular searches</p><div class="browse-chip-row">' + popularHtml + "</div>"
+        : "") +
+      '<button type="button" class="app-btn app-btn-primary" id="library-search-create" style="margin-top:0.85rem;">' +
+      escapeHtml(createLabel) +
+      "</button>" +
       "</div>"
     );
+  }
+
+  function premadeSearchResultsListHtml() {
+    var results = premadeSearchResultsForList();
+    scheduleLibrarySearchLog(results.length);
+    var listHtml = results.length
+      ? '<div class="premade-category-selector-list">' + results.map(premadeSearchResultRowHtml).join("") + "</div>"
+      : "";
+    var extra = results.length <= 2 ? premadeSearchEmptyHtml(String(sectionSearchQuery.library || "").trim(), results.length) : "";
+    return listHtml + extra;
   }
 
   function premadeCategoryRowsForList(grouped) {
@@ -18825,20 +19098,18 @@
         renderPremade();
       });
     });
-    list.querySelectorAll("[data-premade-search-open]").forEach(function (btn) {
+    list.querySelectorAll("[data-premade-search-play]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        var premadeId = btn.getAttribute("data-premade-search-open");
-        var categoryId = btn.getAttribute("data-premade-search-category");
-        if (!premadeId || !categoryId) return;
-        scrollPremadeIdIntoView = premadeId;
-        sectionSearchQuery.library = "";
-        sectionSearchOpen.library = false;
-        syncSectionSearchUi("library");
-        activePremadeCategoryId = categoryId;
-        setPremadeCardAudioControlsExpanded(premadeId, true);
-        renderPremade();
+        playPremadeFromSearch(btn.getAttribute("data-premade-search-play") || "");
       });
     });
+    bindLibrarySearchSuggestActions(list);
+    var createBtn = document.getElementById("library-search-create");
+    if (createBtn) {
+      createBtn.addEventListener("click", function () {
+        startMakeYourOwnFromSearch(sectionSearchQuery.library);
+      });
+    }
     syncPremadeCategoryNavUi();
   }
 
@@ -24814,7 +25085,7 @@
       }
     }
 
-    if (activePremadeCategoryId) {
+    if (activePremadeCategoryId && !hasSearch) {
       var catName = premadeLibraryCategoryDisplayName(activePremadeCategoryId);
       var items =
         activePremadeCategoryId === "__other__"
@@ -24851,7 +25122,7 @@
       );
       return;
     }
-    if (!currentPremade.length) {
+    if (!currentPremade.length && !browseCatalogTracks().length) {
       finishListHtml(
         '<p class="app-muted" style="margin:0 0 0.85rem;">No premade audio is published yet. Pick a category below to browse.</p>' +
           premadeCategoryListHtml(groupPremadesByLibraryCategory([]))
@@ -24859,8 +25130,9 @@
       return;
     }
 
-    if (hasSearch && !activePremadeCategoryId && !activeBrowseTagSlug) {
-      finishListHtml(premadeSearchResultsListHtml(grouped));
+    if (hasSearch) {
+      finishListHtml(premadeSearchResultsListHtml());
+      bindBrowseHubActions();
       return;
     }
 
@@ -24955,6 +25227,13 @@
     document.querySelectorAll("[data-browse-tag]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         activeBrowseTagSlug = btn.getAttribute("data-browse-tag") || "";
+        if (String(sectionSearchQuery.library || "").trim()) {
+          sectionSearchQuery.library = "";
+          var input = document.getElementById("section-search-input-library");
+          if (input) input.value = "";
+          var clearBtn = document.getElementById("section-search-clear-library");
+          if (clearBtn) clearBtn.hidden = true;
+        }
         renderPremade();
       });
     });

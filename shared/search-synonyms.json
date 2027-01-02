@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "description": "Shared App Library search synonyms. Everyday phrases map only to browseTags slugs from the tag spec.",
+  "stopWords": [
+    "a",
+    "an",
+    "the",
+    "for",
+    "to",
+    "of",
+    "my",
+    "me",
+    "i",
+    "im",
+    "i'm",
+    "and",
+    "or",
+    "in",
+    "on",
+    "at",
+    "with",
+    "from",
+    "this",
+    "that",
+    "how",
+    "when",
+    "feeling",
+    "feel",
+    "before",
+    "affirmation",
+    "affirmations",
+    "positive",
+    "daily",
+    "some",
+    "about"
+  ],
+  "suggestedSearches": [
+    "Can't sleep",
+    "Anxiety",
+    "Confidence",
+    "Before a big moment",
+    "Morning",
+    "Game day",
+    "Burnout",
+    "Overthinking"
+  ],
+  "popularSearches": [
+    "can't sleep",
+    "anxiety",
+    "work stress",
+    "confidence",
+    "burnout",
+    "self worth",
+    "nervous before a game",
+    "public speaking"
+  ],
+  "tags": {
+    "workout": {
+      "label": "Workout, Walk & Practice",
+      "synonyms": ["workout", "gym", "exercise", "training", "practice", "walk", "athletes", "motivation for gym"]
+    },
+    "game-day": {
+      "label": "Game Day & Competition",
+      "synonyms": ["game", "game day", "competition", "compete", "nervous before a game", "nerves before a game", "soccer game", "basketball game", "athletes", "self talk for athletes"]
+    },
+    "social": {
+      "label": "Social Ease & Connection",
+      "synonyms": ["social", "lonely", "loneliness", "connection", "belonging", "nobody likes me", "first date", "date"]
+    },
+    "bounce-back": {
+      "label": "Bouncing Back & Comebacks",
+      "synonyms": ["bounce back", "comeback", "setback", "failure", "i feel like a failure", "breakup", "heartbreak", "after a breakup", "grief", "loss", "injury"]
+    },
+    "boundaries": {
+      "label": "Boundaries & Tough Conversations",
+      "synonyms": ["boundaries", "tough conversation", "say no", "people pleasing"]
+    },
+    "big-moment": {
+      "label": "Before a Big Moment",
+      "synonyms": ["big moment", "nervous", "nerves", "interview", "presentation", "public speaking", "before i walk in", "performance nerves"]
+    },
+    "cant-sleep": {
+      "label": "Can't Sleep / Middle of the Night",
+      "synonyms": ["can't sleep", "cant sleep", "cannot sleep", "insomnia", "trouble sleeping", "middle of the night", "awake at night", "can't fall asleep"]
+    },
+    "commute": {
+      "label": "Commute & Driving Reset",
+      "synonyms": ["commute", "driving", "drive", "traffic"]
+    },
+    "exam": {
+      "label": "Before an Exam or Test",
+      "synonyms": ["exam", "test", "study", "studying", "finals", "affirmations before exam"]
+    },
+    "deep-focus": {
+      "label": "Deep Focus / Work Sprint",
+      "synonyms": ["deep focus", "focus", "procrastinating", "procrastination", "staying on task", "work sprint", "concentrate"]
+    },
+    "parenting": {
+      "label": "Parenting Patience & Stress",
+      "synonyms": ["parenting", "kids", "kid", "mom", "dad", "bad mom", "mom guilt", "bad parent", "new moms", "working moms", "caregiving"]
+    },
+    "self-doubt": {
+      "label": "Drop Self-Doubt & Comparison",
+      "synonyms": ["self doubt", "self-doubt", "comparison", "insecure", "not good enough", "negative self talk", "negative thoughts"]
+    },
+    "pressure-reset": {
+      "label": "Reset Under Pressure",
+      "synonyms": ["pressure", "under pressure", "stress", "stressed", "work stress", "anger", "short temper", "cool down"]
+    },
+    "joy": {
+      "label": "Joy, Gratitude & Play",
+      "synonyms": ["joy", "gratitude", "grateful", "play", "happy"]
+    },
+    "anxiety": {
+      "label": "Calm Anxiety & Overthinking",
+      "synonyms": ["anxiety", "anxious", "overwhelmed", "overthinking", "worry", "worried", "panic", "calm my anxiety", "nervous", "stress", "mental health"]
+    },
+    "burnout": {
+      "label": "Heavy Mood & Burnout",
+      "synonyms": ["burnout", "burned out", "burnt out", "exhausted", "drained", "tired", "heavy mood", "sad"]
+    },
+    "identity": {
+      "label": "Identity, Purpose & Values",
+      "synonyms": ["identity", "purpose", "values", "who i am"]
+    },
+    "body-health": {
+      "label": "Body Respect & Daily Health",
+      "synonyms": ["body", "health", "body image", "body respect", "weight loss"]
+    },
+    "career-focus": {
+      "label": "Career, Focus & Leadership",
+      "synonyms": ["career", "work", "job", "leadership", "work anxiety", "before work", "new job"]
+    },
+    "love-family": {
+      "label": "Love, Partnership & Family",
+      "synonyms": ["love", "family", "partnership", "relationship", "breakup", "heartbreak"]
+    },
+    "confidence": {
+      "label": "Everyday Confidence & Self-Trust",
+      "synonyms": ["confidence", "confident", "self worth", "self-worth", "self love", "self esteem", "self-esteem", "insecure", "self trust"]
+    },
+    "money": {
+      "label": "Money Calm & Financial Habits",
+      "synonyms": ["money", "wealth", "financial", "finances", "abundance"]
+    },
+    "fresh-start": {
+      "label": "Fresh Starts & New Chapters",
+      "synonyms": ["fresh start", "new beginnings", "new year", "2027", "begin again", "new chapter"]
+    },
+    "teamwork": {
+      "label": "Teamwork & Coaching Mindset",
+      "synonyms": ["teamwork", "teammates", "coach", "coaching"]
+    },
+    "morning": {
+      "label": "Morning Intention",
+      "synonyms": ["morning", "morning affirmations", "start the day"]
+    },
+    "midday-reset": {
+      "label": "Midday Reset & Nap",
+      "synonyms": ["midday", "nap", "afternoon reset"]
+    },
+    "bedtime": {
+      "label": "Bedtime Wind-Down",
+      "synonyms": ["bedtime", "before bed", "before sleep", "sleep", "wind down", "night", "affirmations before bed", "affirmations for sleep"]
+    },
+    "sunday-reset": {
+      "label": "Sunday Reset & Weekly Focus",
+      "synonyms": ["sunday", "weekly reset", "week ahead"]
+    }
+  },
+  "phrases": {
+    "can't sleep": { "tags": ["cant-sleep", "bedtime"], "terms": ["sleep", "insomnia", "night"] },
+    "cant sleep": { "tags": ["cant-sleep", "bedtime"], "terms": ["sleep", "insomnia", "night"] },
+    "cannot sleep": { "tags": ["cant-sleep", "bedtime"], "terms": ["sleep", "insomnia"] },
+    "insomnia": { "tags": ["cant-sleep", "bedtime"], "terms": ["sleep", "night"] },
+    "trouble sleeping": { "tags": ["cant-sleep", "bedtime"], "terms": ["sleep"] },
+    "sleep": { "tags": ["cant-sleep", "bedtime"], "terms": ["sleep", "bedtime"] },
+    "sleap": { "tags": ["cant-sleep", "bedtime"], "terms": ["sleep"] },
+    "before bed": { "tags": ["bedtime"], "terms": ["bedtime", "sleep"] },
+    "bedtime": { "tags": ["bedtime"], "terms": ["bedtime", "sleep"] },
+    "anxiety": { "tags": ["anxiety"], "terms": ["anxiety", "anxious", "calm"] },
+    "anxious": { "tags": ["anxiety"], "terms": ["anxiety", "anxious"] },
+    "anixety": { "tags": ["anxiety"], "terms": ["anxiety"] },
+    "overwhelmed": { "tags": ["anxiety", "burnout"], "terms": ["overwhelm", "anxiety"] },
+    "overthinking": { "tags": ["anxiety"], "terms": ["overthinking", "overthinking mind"] },
+    "worry": { "tags": ["anxiety"], "terms": ["worry", "anxiety"] },
+    "calm my anxiety": { "tags": ["anxiety"], "terms": ["anxiety", "calm"] },
+    "stress": { "tags": ["anxiety", "pressure-reset"], "terms": ["stress", "calm"] },
+    "stressed": { "tags": ["anxiety", "pressure-reset"], "terms": ["stress"] },
+    "work stress": { "tags": ["pressure-reset", "career-focus"], "terms": ["work", "stress", "pressure"] },
+    "work anxiety": { "tags": ["pressure-reset", "career-focus", "anxiety"], "terms": ["work", "anxiety"] },
+    "nervous": { "tags": ["big-moment", "anxiety", "game-day"], "terms": ["nervous", "nerves"] },
+    "nervous before a game": { "tags": ["game-day", "big-moment"], "terms": ["game", "nervous"] },
+    "nervous before game": { "tags": ["game-day", "big-moment"], "terms": ["game", "nervous"] },
+    "game": { "tags": ["game-day"], "terms": ["game", "competition"] },
+    "interview": { "tags": ["big-moment", "confidence"], "terms": ["interview", "walk in"] },
+    "presentation": { "tags": ["big-moment", "confidence"], "terms": ["presentation", "speaking"] },
+    "public speaking": { "tags": ["big-moment", "confidence"], "terms": ["speaking", "speak"] },
+    "speaking": { "tags": ["big-moment", "confidence"], "terms": ["speaking"] },
+    "exam": { "tags": ["exam", "big-moment"], "terms": ["exam", "test"] },
+    "test": { "tags": ["exam"], "terms": ["exam", "test"] },
+    "kids": { "tags": ["parenting"], "terms": ["child", "caregiving", "parent"] },
+    "parenting": { "tags": ["parenting"], "terms": ["parent", "caregiving", "child"] },
+    "bad mom": { "tags": ["parenting"], "terms": ["mom", "parent", "caregiving"] },
+    "mom guilt": { "tags": ["parenting"], "terms": ["mom", "parent"] },
+    "mom": { "tags": ["parenting"], "terms": ["mom", "caregiving"] },
+    "grief": { "tags": ["bounce-back", "bedtime"], "terms": ["loss", "grieving", "grief", "grief"] },
+    "loss": { "tags": ["bounce-back", "bedtime"], "terms": ["loss", "grieving"] },
+    "tired": { "tags": ["burnout", "bedtime"], "terms": ["tired", "rest", "drained"] },
+    "burnout": { "tags": ["burnout"], "terms": ["burnout", "drained", "heavy"] },
+    "exhausted": { "tags": ["burnout"], "terms": ["drained", "tired"] },
+    "confidence": { "tags": ["confidence"], "terms": ["confidence", "confident"] },
+    "confidance": { "tags": ["confidence"], "terms": ["confidence"] },
+    "self worth": { "tags": ["confidence", "self-doubt"], "terms": ["worth", "worthy"] },
+    "self-worth": { "tags": ["confidence", "self-doubt"], "terms": ["worth", "worthy"] },
+    "self love": { "tags": ["confidence", "self-doubt"], "terms": ["love", "worth"] },
+    "insecure": { "tags": ["confidence", "self-doubt"], "terms": ["insecure", "doubt"] },
+    "failure": { "tags": ["bounce-back", "self-doubt"], "terms": ["failure", "setback"] },
+    "i feel like a failure": { "tags": ["bounce-back", "self-doubt"], "terms": ["failure"] },
+    "breakup": { "tags": ["bounce-back", "love-family"], "terms": ["breakup", "heartbreak", "healing", "moving forward"] },
+    "heartbreak": { "tags": ["bounce-back", "love-family"], "terms": ["heartbreak", "healing"] },
+    "lonely": { "tags": ["social"], "terms": ["lonely", "loneliness", "connection"] },
+    "loneliness": { "tags": ["social"], "terms": ["lonely", "connection"] },
+    "procrastinating": { "tags": ["deep-focus"], "terms": ["focus", "procrastination"] },
+    "procrastination": { "tags": ["deep-focus"], "terms": ["focus"] },
+    "focus": { "tags": ["deep-focus", "career-focus"], "terms": ["focus"] },
+    "morning": { "tags": ["morning"], "terms": ["morning"] },
+    "motivation": { "tags": ["workout", "career-focus", "fresh-start"], "terms": ["motivation", "energy"] },
+    "anger": { "tags": ["pressure-reset"], "terms": ["anger", "fuse", "cool"] },
+    "sad": { "tags": ["burnout"], "terms": ["sad", "mood", "heavy"] },
+    "workout": { "tags": ["workout"], "terms": ["workout", "training"] },
+    "gym": { "tags": ["workout"], "terms": ["workout", "gym"] },
+    "money": { "tags": ["money"], "terms": ["money"] },
+    "family": { "tags": ["love-family"], "terms": ["family"] },
+    "calm": { "tags": ["anxiety", "pressure-reset", "bedtime"], "terms": ["calm"] },
+    "relax": { "tags": ["bedtime", "anxiety", "midday-reset"], "terms": ["relax", "rest"] },
+    "injury": { "tags": ["bounce-back", "body-health"], "terms": ["injury"] },
+    "new year": { "tags": ["fresh-start"], "terms": ["begin", "fresh"] },
+    "new beginnings": { "tags": ["fresh-start"], "terms": ["begin"] }
+  }
+}
