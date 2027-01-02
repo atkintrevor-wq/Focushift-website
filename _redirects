@@ -1,3 +1,6 @@
 # Keep the share token on the landing page. A rewrite to the .html file was
 # turning into a redirect that dropped /s/…, so sign-in never reached Add to My Library.
 /s/:token /share-link-fallback?share=:token 302
+
+# No SPA catch-all here. Existing files such as /sitemap.xml and /robots.txt
+# are served as static assets before Pages falls back to index.html.
